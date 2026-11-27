@@ -4,27 +4,31 @@ NAME
 
 SYNOPSIS
       use Statistics::CaseResampling ':all';
-  
+
       my $sample = [1,3,5,7,1,2,9,4,6,8]; # ... usually MUCH more data ...
       my $confidence = 0.95; # 95% confidence limits (~1.96*sigma)
       #my $confidence = 1 - nsigma_to_alpha(1); # ~1*sigma (~68.27% confidence limits)
-  
+
       # calculate the median of the sample with distribution-free exact
       # binomial confidence limits:
       my ($lower_cl, $median, $upper_cl)
         = median_exact_confidence_limits($sample, $confidence);
-  
+
       # or using percentile bootstrapping (defaults to 1000 resamples; use
       # 5000-10000+ for reliable tail limits):
       my ($lower_cl_boot, $median_boot, $upper_cl_boot)
         = median_percentile_confidence_limits($sample, $confidence, 5000);
-  
+
+      # or all-in-C BCa bootstrap confidence limits for the mean:
+      my ($lower_bca, $mean_bca, $upper_bca)
+        = mean_bca_confidence_limits($sample, $confidence, 5000);
+
       # There are many auxiliary functions:
-  
+
       my $resampled = resample($sample);
       # $resampled is now a random set of measurements from $sample,
       # including potential duplicates
-  
+
       my $medians = resample_medians($sample, $n_resamples);
       # $medians is now an array reference containing the medians
       # of $n_resamples resample runs
@@ -32,16 +36,17 @@ SYNOPSIS
       # repeated resample() calls!
       # Analogously:
       my $means = resample_means($sample, $n_resamples);
-  
+
       # you can get two-sided percentile (or basic, or BCa) confidence limits
       # from a set of separately resampled statistics, too:
       my ($lower_m, $mean, $upper_m)
         = percentile_confidence_limits_from_samples(mean($sample), $means, $confidence);
-  
+
       # utility functions:
       print median([1..5]), "\n"; # prints 3
       print mean([1..5]), "\n"; # prints 3, too, surprise!
       print quantile([1..4], 0.5), "\n"; # prints 2.5
+      print sample_standard_deviation($sample), "\n";
       print select_kth([1..5], 1), "\n"; # inefficient way to calculate the minimum
 
 DESCRIPTION
@@ -70,6 +75,38 @@ DESCRIPTION
     contains many tied values; prefer
     "median_exact_confidence_limits(SAMPLE, CONFIDENCE)" when a
     distribution-free confidence interval for the median is required.
+
+  Input validation and error handling
+    All functions reject "undef" and non-numeric values, both inside sample
+    arrays and in scalar parameters (probabilities, confidence levels, run
+    counts, and "erf"/"alpha"/"nsigma" arguments). Numeric strings, "NaN",
+    and "Inf" are accepted; "NaN" propagates deterministically through
+    summary statistics and order statistics regardless of element ordering.
+
+    All summary statistic and confidence-limit functions croak on empty
+    samples ("[]"). The raw resampling helpers (resample(),
+    resample_medians(), resample_means(), and resample_quantiles()) return
+    "[]" on an empty sample and require run counts in 1..100000000.
+
+  Upgrading from 0.x to 1.00
+    Version 1.00 fixes several long-standing statistical correctness bugs
+    that change outputs for some legacy calls:
+
+    *   simple_confidence_limits_from_samples() and
+        median_simple_confidence_limits() now compute true two-sided
+        "alpha/2" and "1 - alpha/2" tails with Type 7 quantile interpolation
+        instead of one-sided "alpha" tails and truncated 1-based indices.
+
+    *   median(), median_absolute_deviation(), resample_medians(),
+        first_quartile(), and third_quartile() now use Hyndman-Fan Type 7
+        interpolation (averaging the two middle elements for even "N").
+
+    *   approx_erf_inv() now accepts its full domain "(-1, 1)",
+        alpha_to_nsigma() requires "alpha" in "(0, 1]", and
+        nsigma_to_alpha() requires "nsigma >= 0".
+
+    *   Empty samples and "undef"/non-numeric inputs croak instead of
+        silently returning or coercing to 0.
 
   Random numbers
     The resampling involves drawing many random numbers. Therefore, the
@@ -201,8 +238,10 @@ FUNCTIONS
     *SAMPLE* using the symmetric binomial distribution "Binomial(n, 0.5)" on
     the order statistics, returning "($lower_cl, $median, $upper_cl)" with
     at least *CONFIDENCE* coverage (assuming continuous i.i.d.
-    observations). This requires no Monte Carlo resampling and runs in O(n)
-    expected time.
+    observations). Achieving guaranteed coverage at level *CONFIDENCE*
+    requires "1 - 2**(1 - N) >= CONFIDENCE" (for example, "N >= 6" at 95%
+    confidence); smaller samples return "[min, max]". This requires no Monte
+    Carlo resampling and runs in O(n) expected time.
 
   simple_confidence_limits_from_samples(STATISTIC, STATISTIC_SAMPLES, CONFIDENCE)
     Alias/equivalent to "basic_confidence_limits_from_samples(STATISTIC,
@@ -237,11 +276,13 @@ FUNCTIONS
     alpha/2" tails). Returns "($lower_cl, $median, $upper_cl)". *NSAMPLES*
     defaults to 1000.
 
-OTHER FUNCTIONS
-    All statistical summary functions croak on empty samples or on samples
-    containing "undef" or non-numeric values (while propagating "NaN" and
-    "Inf").
+    Note that basic (pivotal) bootstrap reflection can undercover on
+    discrete/small-sample medians due to order-statistic spacing asymmetry;
+    prefer "median_exact_confidence_limits(SAMPLE, CONFIDENCE)" or
+    "median_percentile_confidence_limits(SAMPLE, CONFIDENCE, [NSAMPLES])"
+    for medians.
 
+OTHER FUNCTIONS
   approx_erf($x)
     Calculates the error function of *x* (using the C math library erf()
     where available, with a high-precision fallback otherwise).
@@ -327,6 +368,6 @@ COPYRIGHT AND LICENSE
     Copyright (C) 2010, 2011, 2012, 2013, 2025, 2026 by Steffen Mueller
 
     This library is free software; you can redistribute it and/or modify it
-    under the same terms as Perl itself, either Perl version 5.8.0 or, at
+    under the same terms as Perl itself, either Perl version 5.8.1 or, at
     your option, any later version of Perl 5 you may have available.
 
