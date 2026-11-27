@@ -54,3 +54,14 @@ jobs:
         run: |
           make distcheck
           make disttest
+
+  test-32bit:
+    runs-on: ubuntu-latest
+    container: i386/perl:5.38
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure, build, and test (32-bit)
+        run: |
+          perl Makefile.PL
+          make CCFLAGS="-Wall -Wextra -Werror -Wno-unused-parameter -O2 -g"
+          prove -b -v t/

@@ -34,6 +34,8 @@ Revision history for Perl extension Statistics::CaseResampling.
     jackknife elements, guard RdGen allocations against NULL/OOM, share
     implementation via ALIAS for basic/simple_confidence_limits_from_samples,
     and fix usage message typo in median_simple_confidence_limits.
+  - Add LICENSE, MIN_PERL_VERSION, TEST_REQUIRES, and META_MERGE CPAN
+    metadata to Makefile.PL, and add a 32-bit Perl job to CI.
 
 0.19  Fri Nov 27 10:15:00 2026
   - Fix default PRNG seeding (previous setup(rand()) truncated to seed 0)
