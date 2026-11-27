@@ -1,6 +1,6 @@
 Revision history for Perl extension Statistics::CaseResampling.
 
-1.01  (unreleased)
+1.01  Fri Nov 27 23:54:00 2026
   - Remove duplicate Perl definition of Statistics::CaseResampling::RdGen::CLONE_SKIP
     from CaseResampling.pm (already provided by XS in RdGen.xs.inc), fixing the
     "Subroutine ... redefined" warning under perl -w (GH #3).
