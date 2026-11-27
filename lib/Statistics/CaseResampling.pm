@@ -13,6 +13,7 @@ our @EXPORT_OK = qw(
   resample_medians
   resample_means
   select_kth
+  quantile
   median
   median_absolute_deviation
   first_quartile
@@ -20,6 +21,11 @@ our @EXPORT_OK = qw(
   mean
   simple_confidence_limits_from_samples
   median_simple_confidence_limits
+  basic_confidence_limits_from_samples
+  percentile_confidence_limits_from_samples
+  bca_confidence_limits_from_samples
+  median_percentile_confidence_limits
+  median_exact_confidence_limits
   approx_erf
   approx_erf_inv
   nsigma_to_alpha

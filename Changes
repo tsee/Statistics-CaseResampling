@@ -23,6 +23,15 @@ Revision history for Perl extension Statistics::CaseResampling.
   - Replace low-precision erf/erfinv approximations with C99 erf()/erfc()
     and Acklam + Halley normal quantile refinement for full double
     precision across extreme tails.
+  - Add statistically sound, two-sided functions while preserving legacy
+    functions for backward compatibility:
+      * quantile() (Hyndman-Fan Type 7 in O(n) expected time)
+      * percentile_confidence_limits_from_samples()
+      * basic_confidence_limits_from_samples()
+      * bca_confidence_limits_from_samples()
+      * median_percentile_confidence_limits()
+      * median_exact_confidence_limits() (exact Binomial(n, 0.5) interval)
+  - Add comprehensive statistical correctness test suite in t/04_statistics.t.
 
 0.18  Sun Oct 11 10:00:00 2026
   - Fix wild stack pointer deallocation (SIGABRT free() invalid pointer)

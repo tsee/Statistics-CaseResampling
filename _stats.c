@@ -82,6 +82,50 @@ cs_select(double* sample, I32 n, U32 k) {
 }
 
 double
+cs_quantile(double* sample, I32 n, double p)
+{
+  double h, frac, val_lo, val_hi;
+  U32 lo, hi, i;
+
+  if (n <= 0)
+    return 0.;
+  if (CS_ISNAN(p))
+    return p;
+  if (p <= 0.0)
+    p = 0.0;
+  else if (p >= 1.0)
+    p = 1.0;
+
+  h = (double)(n - 1) * p;
+  lo = (U32)floor(h);
+  hi = (U32)ceil(h);
+  if (lo >= (U32)n)
+    lo = (U32)(n - 1);
+  if (hi >= (U32)n)
+    hi = (U32)(n - 1);
+  frac = h - (double)lo;
+
+  val_lo = cs_select(sample, n, lo);
+  if (CS_ISNAN(val_lo) || lo == hi || frac == 0.0)
+    return val_lo;
+
+  /* Partition invariant of cs_select guarantees sample[lo+1..n-1] >= val_lo */
+  val_hi = sample[lo + 1];
+  if (CS_ISNAN(val_hi))
+    return val_hi;
+  for (i = lo + 2; i < (U32)n; ++i) {
+    if (CS_ISNAN(sample[i]))
+      return sample[i];
+    if (sample[i] < val_hi)
+      val_hi = sample[i];
+  }
+
+  if (val_lo == val_hi)
+    return val_lo;
+  return (1.0 - frac) * val_lo + frac * val_hi;
+}
+
+double
 cs_median(double* sample, I32 n)
 {
   U32 k;
@@ -89,6 +133,12 @@ cs_median(double* sample, I32 n)
     return 0.;
   k = n/2 - !(n & 1);
   return cs_select(sample, n, k);
+}
+
+double
+cs_median_exact(double* sample, I32 n)
+{
+  return cs_quantile(sample, n, 0.5);
 }
 
 
@@ -349,5 +399,191 @@ double
 cs_nsigma_to_alpha(double nsigma)
 {
   return cs_erfc_impl(nsigma / M_SQRT2);
+}
+
+static double
+cs_lgamma_impl(double x)
+{
+#if CS_HAVE_C99_MATH
+  return lgamma(x);
+#else
+  /* 9-term Lanczos approximation (g = 7) for x > 0 */
+  static const double c[9] = {
+     0.99999999999980993,
+     676.5203681218851,
+    -1259.1392167224028,
+     771.32342877765313,
+    -176.61502916214059,
+     12.507343278686905,
+    -0.13857109526572012,
+     9.9843695780195716e-6,
+     1.5056327351493116e-7
+  };
+  double z, sum, t;
+  int i;
+  if (x < 0.5)
+    return log(M_PI / sin(M_PI * x)) - cs_lgamma_impl(1.0 - x);
+  z = x - 1.0;
+  sum = c[0];
+  for (i = 1; i < 9; ++i)
+    sum += c[i] / (z + (double)i);
+  t = z + 7.5;
+  return 0.5 * log(2.0 * M_PI) + (z + 0.5) * log(t) - t + log(sum);
+#endif
+}
+
+static double
+cs_bca_adj_prob(double z0, double a, double z_val)
+{
+  double num = z0 + z_val;
+  double denom = 1.0 - a * num;
+  double p;
+  if (denom <= 0.0)
+    return (num < 0.0) ? 0.0 : 1.0;
+  p = cs_norm_cdf(z0 + num / denom);
+  if (p < 0.0) return 0.0;
+  if (p > 1.0) return 1.0;
+  return p;
+}
+
+void
+cs_bca_confidence_limits(
+  double statistic,
+  double* boot, I32 n_boot,
+  double* jack, I32 n_jack,
+  double confidence,
+  double* lower_out, double* upper_out)
+{
+  I32 i, n_less = 0, n_eq = 0;
+  double p0, z0, jack_mean, max_d = 0.0, a = 0.0;
+  double alpha, z_lo, z_hi, p_lo, p_hi;
+
+  if (CS_ISNAN(statistic)) {
+    *lower_out = statistic;
+    *upper_out = statistic;
+    return;
+  }
+  for (i = 0; i < n_boot; ++i) {
+    if (CS_ISNAN(boot[i])) {
+      *lower_out = boot[i];
+      *upper_out = boot[i];
+      return;
+    }
+    if (boot[i] < statistic)
+      n_less++;
+    else if (boot[i] == statistic)
+      n_eq++;
+  }
+  for (i = 0; i < n_jack; ++i) {
+    if (CS_ISNAN(jack[i])) {
+      *lower_out = jack[i];
+      *upper_out = jack[i];
+      return;
+    }
+  }
+
+  /* Bias-correction factor z0 (with mid-p tie handling and boundary clamping) */
+  if (n_boot <= 1) {
+    p0 = 0.5;
+  }
+  else {
+    double min_p = 0.5 / (double)n_boot;
+    p0 = ((double)n_less + 0.5 * (double)n_eq) / (double)n_boot;
+    if (p0 < min_p)
+      p0 = min_p;
+    else if (p0 > 1.0 - min_p)
+      p0 = 1.0 - min_p;
+  }
+  z0 = cs_norm_ppf(p0);
+
+  /* Acceleration factor a from jackknife leave-one-out replicates */
+  if (n_jack >= 2) {
+    jack_mean = cs_mean(jack, n_jack);
+    for (i = 0; i < n_jack; ++i) {
+      double ad = fabs(jack_mean - jack[i]);
+      if (ad > max_d)
+        max_d = ad;
+    }
+    if (max_d > 0.0 && CS_ISFINITE(max_d)) {
+      double s2 = 0.0, s3 = 0.0;
+      for (i = 0; i < n_jack; ++i) {
+        double d = (jack_mean - jack[i]) / max_d;
+        double d2 = d * d;
+        s2 += d2;
+        s3 += d2 * d;
+      }
+      if (s2 > 0.0)
+        a = s3 / (6.0 * s2 * sqrt(s2));
+    }
+  }
+
+  alpha = 1.0 - confidence;
+  z_lo = cs_norm_ppf(0.5 * alpha);
+  z_hi = -z_lo;
+
+  p_lo = cs_bca_adj_prob(z0, a, z_lo);
+  p_hi = cs_bca_adj_prob(z0, a, z_hi);
+  if (p_lo > p_hi) {
+    double tmp = p_lo;
+    p_lo = p_hi;
+    p_hi = tmp;
+  }
+
+  *lower_out = cs_quantile(boot, n_boot, p_lo);
+  *upper_out = cs_quantile(boot, n_boot, p_hi);
+}
+
+void
+cs_median_exact_confidence_limits(
+  double* sample, I32 n,
+  double confidence,
+  double* lower_out, double* median_out, double* upper_out)
+{
+  I32 m, k;
+  double p, cov;
+  U32 lower_idx, upper_idx;
+
+  *median_out = cs_median_exact(sample, n);
+  if (n <= 0 || CS_ISNAN(*median_out)) {
+    *lower_out = *median_out;
+    *upper_out = *median_out;
+    return;
+  }
+  if (n == 1) {
+    *lower_out = sample[0];
+    *upper_out = sample[0];
+    return;
+  }
+
+  /*
+   * Exact distribution-free confidence interval via Binomial(n, 0.5):
+   * P(X_(k) <= med <= X_(n-k+1)) = sum_{j=k}^{n-k} C(n,j) / 2^n.
+   * Walk outward symmetrically from the mode m = floor(n/2).
+   */
+  m = n / 2;
+  p = exp(
+    cs_lgamma_impl((double)n + 1.0)
+    - cs_lgamma_impl((double)m + 1.0)
+    - cs_lgamma_impl((double)(n - m) + 1.0)
+    - (double)n * M_LN2
+  );
+
+  k = m;
+  if (n & 1)
+    cov = 2.0 * p;
+  else
+    cov = p;
+
+  while (k > 1 && cov < confidence - 1e-14) {
+    p *= (double)k / (double)(n - k + 1);
+    k--;
+    cov += 2.0 * p;
+  }
+
+  lower_idx = (U32)(k - 1);
+  upper_idx = (U32)(n - k);
+
+  *lower_out = cs_select(sample, n, lower_idx);
+  *upper_out = cs_select(sample, n, upper_idx);
 }
 

@@ -17,8 +17,14 @@
 /* O(n) selection algorithm selecting the kth value from the sample of size n */
 double cs_select(double* sample, I32 n, U32 k);
 
-/* fast median in O(n) using selection (median == second quartile) */
+/* O(n) quantile using Hyndman-Fan type 7 linear interpolation */
+double cs_quantile(double* sample, I32 n, double p);
+
+/* fast median in O(n) using selection (median == second quartile; legacy even-n behavior) */
 double cs_median(double* sample, I32 n);
+
+/* exact O(n) median averaging the two middle elements when n is even */
+double cs_median_exact(double* sample, I32 n);
 
 /* fast first quartile (25%) in O(n) using selection */
 double cs_first_quartile(double* sample, I32 n);
@@ -59,5 +65,21 @@ double cs_alpha_to_nsigma(double alpha);
  * outside the bounds of n*sigma around the mean.
  */
 double cs_nsigma_to_alpha(double nsigma);
+
+/* BCa bootstrap confidence limits */
+void cs_bca_confidence_limits(
+  double statistic,
+  double* boot, I32 n_boot,
+  double* jack, I32 n_jack,
+  double confidence,
+  double* lower_out, double* upper_out
+);
+
+/* Distribution-free exact binomial confidence limits for the median */
+void cs_median_exact_confidence_limits(
+  double* sample, I32 n,
+  double confidence,
+  double* lower_out, double* median_out, double* upper_out
+);
 
 #endif

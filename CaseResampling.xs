@@ -456,6 +456,27 @@ population_standard_deviation(...)
 
 
 double
+quantile(sample, p)
+    AV* sample
+    double p
+  PREINIT:
+    I32 nelem;
+    double* csample = NULL;
+  CODE:
+    if (!(p >= 0. && p <= 1.)) {
+      croak("Quantile probability p must be in [0, 1]");
+    }
+    avToCAry(aTHX_ sample, &csample, &nelem);
+    if (nelem == 0) {
+      Safefree(csample);
+      croak("Cannot compute quantile of empty sample");
+    }
+    RETVAL = cs_quantile(csample, nelem, p);
+    Safefree(csample);
+  OUTPUT: RETVAL
+
+
+double
 select_kth(sample, kth)
     AV* sample
     I32 kth
@@ -572,6 +593,182 @@ simple_confidence_limits_from_samples(statistic, statistics, confidence)
     EXTEND(SP, 3);
     mPUSHn(lower_ci);
     mPUSHn(statistic);
+    mPUSHn(upper_ci);
+
+
+void
+basic_confidence_limits_from_samples(statistic, statistics, confidence)
+    double statistic
+    AV* statistics
+    double confidence
+  PREINIT:
+    I32 nelem;
+    double *cstatistics = NULL;
+    double lower_ci = 0.;
+    double upper_ci = 0.;
+    double alpha, q_lo, q_hi;
+  INIT:
+    alpha = 1. - confidence;
+  PPCODE:
+    if (!(confidence > 0. && confidence < 1.)) {
+      croak("Confidence level has to be in (0, 1)");
+    }
+    avToCAry(aTHX_ statistics, &cstatistics, &nelem);
+    if (nelem == 0) {
+      Safefree(cstatistics);
+      croak("Cannot compute confidence limits from empty sample");
+    }
+    q_hi = cs_quantile(cstatistics, nelem, 1. - 0.5 * alpha);
+    q_lo = cs_quantile(cstatistics, nelem, 0.5 * alpha);
+    lower_ci = 2. * statistic - q_hi;
+    upper_ci = 2. * statistic - q_lo;
+    Safefree(cstatistics);
+    EXTEND(SP, 3);
+    mPUSHn(lower_ci);
+    mPUSHn(statistic);
+    mPUSHn(upper_ci);
+
+
+void
+percentile_confidence_limits_from_samples(statistic, statistics, confidence)
+    double statistic
+    AV* statistics
+    double confidence
+  PREINIT:
+    I32 nelem;
+    double *cstatistics = NULL;
+    double lower_ci = 0.;
+    double upper_ci = 0.;
+    double alpha;
+  INIT:
+    alpha = 1. - confidence;
+  PPCODE:
+    if (!(confidence > 0. && confidence < 1.)) {
+      croak("Confidence level has to be in (0, 1)");
+    }
+    avToCAry(aTHX_ statistics, &cstatistics, &nelem);
+    if (nelem == 0) {
+      Safefree(cstatistics);
+      croak("Cannot compute confidence limits from empty sample");
+    }
+    lower_ci = cs_quantile(cstatistics, nelem, 0.5 * alpha);
+    upper_ci = cs_quantile(cstatistics, nelem, 1. - 0.5 * alpha);
+    Safefree(cstatistics);
+    EXTEND(SP, 3);
+    mPUSHn(lower_ci);
+    mPUSHn(statistic);
+    mPUSHn(upper_ci);
+
+
+void
+bca_confidence_limits_from_samples(statistic, statistics, jackknife, confidence)
+    double statistic
+    AV* statistics
+    AV* jackknife
+    double confidence
+  PREINIT:
+    I32 n_boot, n_jack;
+    double *cboot = NULL, *cjack = NULL;
+    double lower_ci = 0.;
+    double upper_ci = 0.;
+  PPCODE:
+    if (!(confidence > 0. && confidence < 1.)) {
+      croak("Confidence level has to be in (0, 1)");
+    }
+    if (av_len(statistics) < 0) {
+      croak("Cannot compute BCa confidence limits from empty bootstrap sample");
+    }
+    if (av_len(jackknife) < 0) {
+      croak("Cannot compute BCa confidence limits from empty jackknife sample");
+    }
+    avToCAry(aTHX_ statistics, &cboot, &n_boot);
+    avToCAry(aTHX_ jackknife, &cjack, &n_jack);
+    cs_bca_confidence_limits(statistic, cboot, n_boot, cjack, n_jack, confidence, &lower_ci, &upper_ci);
+    Safefree(cboot);
+    Safefree(cjack);
+    EXTEND(SP, 3);
+    mPUSHn(lower_ci);
+    mPUSHn(statistic);
+    mPUSHn(upper_ci);
+
+
+void
+median_percentile_confidence_limits(sample, confidence, ...)
+    AV* sample
+    double confidence
+  PREINIT:
+    I32 runs, nelem, i_run;
+    double *csample = NULL, *destsample = NULL, *medians = NULL;
+    struct mt* rnd;
+    double median   = 0.;
+    double lower_ci = 0.;
+    double upper_ci = 0.;
+    double alpha;
+  INIT:
+    alpha = 1. - confidence;
+  PPCODE:
+    if (items == 2)
+      runs = 1000;
+    else if (items == 3) {
+      IV r = SvIV(ST(2));
+      if (r < 1 || r > 100000000)
+        croak("Number of resample runs must be between 1 and 100000000");
+      runs = (I32)r;
+    }
+    else {
+      croak("Usage: ($lower, $median, $upper) = median_percentile_confidence_limits(\\@sample, $confidence, [$nruns]);");
+    }
+    if (!(confidence > 0. && confidence < 1.)) {
+      croak("Confidence level has to be in (0, 1)");
+    }
+    rnd = get_rnd(aTHX);
+    avToCAry(aTHX_ sample, &csample, &nelem);
+    if (nelem == 0) {
+      Safefree(csample);
+      croak("Cannot compute confidence limits of empty sample");
+    }
+    median = cs_median_exact(csample, nelem);
+    Newx(medians, runs, double);
+    Newx(destsample, nelem, double);
+    for (i_run = 0; i_run < runs; ++i_run) {
+      do_resample(csample, nelem, rnd, destsample);
+      medians[i_run] = cs_median_exact(destsample, nelem);
+    }
+    Safefree(destsample);
+    lower_ci = cs_quantile(medians, runs, 0.5 * alpha);
+    upper_ci = cs_quantile(medians, runs, 1. - 0.5 * alpha);
+    Safefree(medians);
+    Safefree(csample);
+    EXTEND(SP, 3);
+    mPUSHn(lower_ci);
+    mPUSHn(median);
+    mPUSHn(upper_ci);
+
+
+void
+median_exact_confidence_limits(sample, confidence)
+    AV* sample
+    double confidence
+  PREINIT:
+    I32 nelem;
+    double *csample = NULL;
+    double median   = 0.;
+    double lower_ci = 0.;
+    double upper_ci = 0.;
+  PPCODE:
+    if (!(confidence > 0. && confidence < 1.)) {
+      croak("Confidence level has to be in (0, 1)");
+    }
+    avToCAry(aTHX_ sample, &csample, &nelem);
+    if (nelem == 0) {
+      Safefree(csample);
+      croak("Cannot compute confidence limits of empty sample");
+    }
+    cs_median_exact_confidence_limits(csample, nelem, confidence, &lower_ci, &median, &upper_ci);
+    Safefree(csample);
+    EXTEND(SP, 3);
+    mPUSHn(lower_ci);
+    mPUSHn(median);
     mPUSHn(upper_ci);
 
 

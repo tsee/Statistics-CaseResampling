@@ -181,16 +181,31 @@ sub is_close {
     $nan_ok = 0 unless is_nan(first_quartile($p));
     $nan_ok = 0 unless is_nan(third_quartile($p));
     $nan_ok = 0 unless is_nan(select_kth($p, 3));
+    $nan_ok = 0 unless is_nan(quantile($p, 0.5));
     $nan_ok = 0 unless is_nan(median_absolute_deviation($p));
+    my ($l, $m, $u) = median_exact_confidence_limits($p, 0.95);
+    $nan_ok = 0 unless is_nan($l) && is_nan($m) && is_nan($u);
   }
   ok($nan_ok, 'NaN propagates deterministically across all input permutations');
 
   eval { approx_erf_inv($nan) };
   ok($@, 'approx_erf_inv rejects NaN');
+  eval { quantile([1..5], $nan) };
+  ok($@, 'quantile rejects NaN probability');
   eval { median_simple_confidence_limits([1..5], $nan) };
   ok($@, 'median_simple_confidence_limits rejects NaN confidence');
   eval { simple_confidence_limits_from_samples(3, [1..5], $nan) };
   ok($@, 'simple_confidence_limits_from_samples rejects NaN confidence');
+  eval { basic_confidence_limits_from_samples(3, [1..5], $nan) };
+  ok($@, 'basic_confidence_limits_from_samples rejects NaN confidence');
+  eval { percentile_confidence_limits_from_samples(3, [1..5], $nan) };
+  ok($@, 'percentile_confidence_limits_from_samples rejects NaN confidence');
+  eval { bca_confidence_limits_from_samples(3, [1..5], [1..5], $nan) };
+  ok($@, 'bca_confidence_limits_from_samples rejects NaN confidence');
+  eval { median_percentile_confidence_limits([1..5], $nan) };
+  ok($@, 'median_percentile_confidence_limits rejects NaN confidence');
+  eval { median_exact_confidence_limits([1..5], $nan) };
+  ok($@, 'median_exact_confidence_limits rejects NaN confidence');
 }
 
 # 7. Numerical stability: mean and standard deviations
@@ -230,6 +245,145 @@ sub is_close {
   ok($@, '1-arg population_standard_deviation rejects empty array');
   eval { sample_standard_deviation([1]) };
   ok($@, '1-arg sample_standard_deviation rejects single-element array');
+}
+
+# 8. quantile() Type 7 tests
+{
+  is_close(quantile([1, 2, 3, 4], 0.0), 1.0, 1e-14, 'quantile p=0');
+  is_close(quantile([1, 2, 3, 4], 0.25), 1.75, 1e-14, 'quantile p=0.25 (n=4)');
+  is_close(quantile([1, 2, 3, 4], 0.5), 2.5, 1e-14, 'quantile p=0.5 (even-n exact median)');
+  is_close(quantile([1, 2, 3, 4], 0.75), 3.25, 1e-14, 'quantile p=0.75 (n=4)');
+  is_close(quantile([1, 2, 3, 4], 1.0), 4.0, 1e-14, 'quantile p=1');
+  is_close(quantile([40, 10, 30, 20, 50], 0.5), 30.0, 1e-14, 'quantile p=0.5 (unsorted odd)');
+  is_close(quantile([42], 0.25), 42.0, 1e-14, 'quantile single element');
+
+  # Reflection symmetry Q_p(-X) == -Q_{1-p}(X)
+  my $x = [3.5, 1.2, 8.9, 2.4, 5.1, 7.7, 0.3, 6.6];
+  my $neg_x = [map { -$_ } @$x];
+  for my $p (0.1, 0.25, 0.5, 0.75, 0.9) {
+    is_close(quantile($neg_x, $p), -quantile($x, 1.0 - $p), 1e-13, "quantile reflection symmetry p=$p");
+  }
+
+  eval { quantile([], 0.5) };
+  ok($@, 'quantile rejects empty array');
+  eval { quantile([1..5], -0.01) };
+  ok($@, 'quantile rejects p < 0');
+  eval { quantile([1..5], 1.01) };
+  ok($@, 'quantile rejects p > 1');
+}
+
+# 9. Two-sided percentile, basic, and BCa confidence limits from samples
+{
+  my $boot = [0..100]; # n=101 -> quantile(p) == 100*p exactly
+
+  my ($pl, $ps, $pu) = percentile_confidence_limits_from_samples(50, $boot, 0.90);
+  is_close($pl, 5.0, 1e-12, 'percentile 90% CI lower == 5');
+  is($ps, 50, 'percentile 90% CI stat == 50');
+  is_close($pu, 95.0, 1e-12, 'percentile 90% CI upper == 95');
+
+  my ($pl95, $ps95, $pu95) = percentile_confidence_limits_from_samples(50, $boot, 0.95);
+  is_close($pl95, 2.5, 1e-12, 'percentile 95% CI lower == 2.5');
+  is_close($pu95, 97.5, 1e-12, 'percentile 95% CI upper == 97.5');
+
+  # Low confidence (< 0.5) must NOT invert bounds
+  my ($pl20, $ps20, $pu20) = percentile_confidence_limits_from_samples(50, $boot, 0.20);
+  cmp_ok($pl20, '<=', $pu20, 'percentile 20% CI not inverted');
+  is_close($pl20, 40.0, 1e-12, 'percentile 20% CI lower == 40');
+  is_close($pu20, 60.0, 1e-12, 'percentile 20% CI upper == 60');
+
+  # Basic bootstrap on asymmetric boot around stat=40
+  my ($bl, $bs, $bu) = basic_confidence_limits_from_samples(40, $boot, 0.90);
+  is_close($bl, 2*40 - 95.0, 1e-12, 'basic 90% CI lower == 2*stat - q_0.95');
+  is($bs, 40, 'basic 90% CI stat == 40');
+  is_close($bu, 2*40 - 5.0, 1e-12, 'basic 90% CI upper == 2*stat - q_0.05');
+
+  my ($bl20, $bs20, $bu20) = basic_confidence_limits_from_samples(40, $boot, 0.20);
+  cmp_ok($bl20, '<=', $bu20, 'basic 20% CI not inverted');
+
+  # BCa: with unbiased symmetric boot (50% < stat) and symmetric jackknife (a=0),
+  # BCa must match percentile CI
+  my ($bcal, $bcas, $bcau) = bca_confidence_limits_from_samples(50, $boot, [49, 50, 51], 0.90);
+  is_close($bcal, $pl, 1e-9, 'BCa matches percentile lower when z0=0, a=0');
+  is($bcas, 50, 'BCa stat == 50');
+  is_close($bcau, $pu, 1e-9, 'BCa matches percentile upper when z0=0, a=0');
+
+  # BCa: skewed jackknife & biased boot shifts endpoints compared to percentile
+  my ($bcal_s, undef, $bcau_s) = bca_confidence_limits_from_samples(60, $boot, [10, 50, 52, 53, 55], 0.90);
+  cmp_ok($bcal_s, '>', $pl, 'BCa shifts lower bound upward under upward bias/skew');
+  cmp_ok($bcau_s, '>', $pu, 'BCa shifts upper bound upward under upward bias/skew');
+  cmp_ok($bcal_s, '<=', $bcau_s, 'BCa shifted bounds remain ordered');
+
+  # BCa edge cases: zero-variance jackknife & constant bootstrap
+  my ($bcal_z, undef, $bcau_z) = bca_confidence_limits_from_samples(50, $boot, [50, 50, 50], 0.90);
+  is_close($bcal_z, $pl, 1e-9, 'BCa handles zero-variance jackknife cleanly');
+  is_close($bcau_z, $pu, 1e-9, 'BCa handles zero-variance jackknife upper cleanly');
+
+  my ($bcal_c, undef, $bcau_c) = bca_confidence_limits_from_samples(5, [5, 5, 5, 5], [5, 5, 5], 0.95);
+  is($bcal_c, 5, 'BCa handles constant bootstrap lower');
+  is($bcau_c, 5, 'BCa handles constant bootstrap upper');
+
+  eval { percentile_confidence_limits_from_samples(0, [], 0.95) };
+  ok($@, 'percentile_confidence_limits_from_samples rejects empty array');
+  eval { basic_confidence_limits_from_samples(0, [], 0.95) };
+  ok($@, 'basic_confidence_limits_from_samples rejects empty array');
+  eval { bca_confidence_limits_from_samples(0, [], [1], 0.95) };
+  ok($@, 'bca_confidence_limits_from_samples rejects empty boot');
+  eval { bca_confidence_limits_from_samples(0, [1], [], 0.95) };
+  ok($@, 'bca_confidence_limits_from_samples rejects empty jackknife');
+}
+
+# 10. median_exact_confidence_limits & median_percentile_confidence_limits
+{
+  # n = 1
+  my ($l1, $m1, $u1) = median_exact_confidence_limits([7], 0.95);
+  is($l1, 7, 'exact median CI n=1 lower');
+  is($m1, 7, 'exact median CI n=1 median');
+  is($u1, 7, 'exact median CI n=1 upper');
+
+  # n = 2, conf = 0.5 -> P(X_(1) <= med <= X_(2)) = 2/4 = 0.5
+  my ($l2, $m2, $u2) = median_exact_confidence_limits([20, 10], 0.5);
+  is($l2, 10, 'exact median CI n=2 lower');
+  is($m2, 15, 'exact median CI n=2 exact median');
+  is($u2, 20, 'exact median CI n=2 upper');
+
+  # n = 6, conf = 0.95 -> k=1 (1..6, cov=62/64=0.96875)
+  my ($l6, $m6, $u6) = median_exact_confidence_limits([6, 4, 1, 5, 2, 3], 0.95);
+  is($l6, 1, 'exact median CI n=6 conf=0.95 lower == 1');
+  is_close($m6, 3.5, 1e-14, 'exact median CI n=6 median == 3.5');
+  is($u6, 6, 'exact median CI n=6 conf=0.95 upper == 6');
+
+  # n = 9, conf = 0.95 -> k=2 (2..8, cov=492/512=0.9609375)
+  my ($l9, $m9, $u9) = median_exact_confidence_limits([9, 3, 7, 1, 5, 8, 2, 6, 4], 0.95);
+  is($l9, 2, 'exact median CI n=9 conf=0.95 lower == 2');
+  is($m9, 5, 'exact median CI n=9 median == 5');
+  is($u9, 8, 'exact median CI n=9 conf=0.95 upper == 8');
+
+  # n = 9, conf = 0.80 -> k=3 (3..7, cov=420/512=0.8203125)
+  my ($l9_80, $m9_80, $u9_80) = median_exact_confidence_limits([1..9], 0.80);
+  is($l9_80, 3, 'exact median CI n=9 conf=0.80 lower == 3');
+  is($m9_80, 5, 'exact median CI n=9 conf=0.80 median == 5');
+  is($u9_80, 7, 'exact median CI n=9 conf=0.80 upper == 7');
+
+  # n = 20, conf = 0.95 -> k=6 (6..15, cov=1 - 2*sum_{j=0..5} C(20,j)/2^20 = 0.9586...)
+  my ($l20, $m20, $u20) = median_exact_confidence_limits([reverse 1..20], 0.95);
+  is($l20, 6, 'exact median CI n=20 conf=0.95 lower == 6');
+  is_close($m20, 10.5, 1e-14, 'exact median CI n=20 median == 10.5');
+  is($u20, 15, 'exact median CI n=20 conf=0.95 upper == 15');
+
+  # median_percentile_confidence_limits
+  my ($mpl, $mpm, $mpu) = median_percentile_confidence_limits([1..20], 0.95, 2000);
+  is_close($mpm, 10.5, 1e-14, 'median_percentile_confidence_limits uses exact even-n median');
+  cmp_ok($mpl, '<=', $mpm, 'median_percentile_confidence_limits lower <= median');
+  cmp_ok($mpm, '<=', $mpu, 'median_percentile_confidence_limits median <= upper');
+  cmp_ok($mpl, '>=', 1, 'median_percentile_confidence_limits lower in sample range');
+  cmp_ok($mpu, '<=', 20, 'median_percentile_confidence_limits upper in sample range');
+
+  eval { median_exact_confidence_limits([], 0.95) };
+  ok($@, 'median_exact_confidence_limits rejects empty sample');
+  eval { median_percentile_confidence_limits([], 0.95) };
+  ok($@, 'median_percentile_confidence_limits rejects empty sample');
+  eval { median_percentile_confidence_limits([1..10], 0.95, 0) };
+  ok($@, 'median_percentile_confidence_limits rejects runs = 0');
 }
 
 done_testing();
