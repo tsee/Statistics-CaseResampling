@@ -128,11 +128,7 @@ cs_quantile(double* sample, I32 n, double p)
 double
 cs_median(double* sample, I32 n)
 {
-  U32 k;
-  if (n <= 0)
-    return 0.;
-  k = n/2 - !(n & 1);
-  return cs_select(sample, n, k);
+  return cs_quantile(sample, n, 0.5);
 }
 
 double
@@ -145,26 +141,14 @@ cs_median_exact(double* sample, I32 n)
 double
 cs_first_quartile(double* sample, I32 n)
 {
-  U32 k;
-  if (n <= 0)
-    return 0.;
-  k = (U32)(n / 4);
-  if (k >= (U32)n)
-    k = (U32)(n - 1);
-  return cs_select(sample, n, k);
+  return cs_quantile(sample, n, 0.25);
 }
 
 
 double
 cs_third_quartile(double* sample, I32 n)
 {
-  U32 k;
-  if (n <= 0)
-    return 0.;
-  k = (U32)(((cs_u64)(U32)n * 3) / 4);
-  if (k >= (U32)n)
-    k = (U32)(n - 1);
-  return cs_select(sample, n, k);
+  return cs_quantile(sample, n, 0.75);
 }
 
 

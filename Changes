@@ -6,6 +6,10 @@ Revision history for Perl extension Statistics::CaseResampling.
     median_simple_confidence_limits() (previously used one-sided alpha
     tails and truncated 1-based indices, giving 90% CIs at confidence=0.95
     and inverted limits for confidence < 0.5).
+  - [BREAKING] Use Hyndman-Fan Type 7 linear interpolation for median(),
+    first_quartile(), and third_quartile() (averaging the two middle
+    elements for even N in median(), median_absolute_deviation(),
+    resample_medians(), and median_simple_confidence_limits()).
 
 0.19  Fri Nov 27 10:15:00 2026
   - Fix default PRNG seeding (previous setup(rand()) truncated to seed 0)

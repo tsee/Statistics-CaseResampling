@@ -68,19 +68,19 @@ use Statistics::CaseResampling ':all';
   is(median([10]), 10, 'median([10]) == 10');
 
   # n = 2
-  is(first_quartile([10, 20]), 10, 'first_quartile([10, 20]) == 10');
-  is(third_quartile([10, 20]), 20, 'third_quartile([10, 20]) == 20 (not OOB heap garbage)');
-  is(median([10, 20]), 10, 'median([10, 20]) == 10');
+  is(first_quartile([10, 20]), 12.5, 'first_quartile([10, 20]) == 12.5');
+  is(third_quartile([10, 20]), 17.5, 'third_quartile([10, 20]) == 17.5 (not OOB heap garbage)');
+  is(median([10, 20]), 15, 'median([10, 20]) == 15');
 
   # n = 3
-  is(first_quartile([10, 20, 30]), 10, 'first_quartile([10, 20, 30]) == 10');
-  is(third_quartile([10, 20, 30]), 30, 'third_quartile([10, 20, 30]) == 30');
+  is(first_quartile([10, 20, 30]), 15, 'first_quartile([10, 20, 30]) == 15');
+  is(third_quartile([10, 20, 30]), 25, 'third_quartile([10, 20, 30]) == 25');
   is(median([10, 20, 30]), 20, 'median([10, 20, 30]) == 20');
 
   # n = 4
-  is(first_quartile([10, 20, 30, 40]), 20, 'first_quartile([10, 20, 30, 40]) == 20');
-  is(third_quartile([10, 20, 30, 40]), 40, 'third_quartile([10, 20, 30, 40]) == 40');
-  is(median([10, 20, 30, 40]), 20, 'median([10, 20, 30, 40]) == 20');
+  is(first_quartile([10, 20, 30, 40]), 17.5, 'first_quartile([10, 20, 30, 40]) == 17.5');
+  is(third_quartile([10, 20, 30, 40]), 32.5, 'third_quartile([10, 20, 30, 40]) == 32.5');
+  is(median([10, 20, 30, 40]), 25, 'median([10, 20, 30, 40]) == 25');
 }
 
 # SCR-04: Confidence limits bounds clamping on extreme confidence levels

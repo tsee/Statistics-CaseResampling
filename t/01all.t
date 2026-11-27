@@ -55,19 +55,20 @@ cmp_ok(max(@$means), '<=', 11);
 
 my @tests = (
   [  [1], 1  ],
-  [  [1,2], 1  ],
+  [  [1,2], 1.5  ],
   [  [1,2,3], 2  ],
-  [  [1,2,3,4], 2  ],
-  [  [4,3,2,1], 2  ],
-  [  [4,1,2,3], 2  ],
+  [  [1,2,3,4], 2.5  ],
+  [  [4,3,2,1], 2.5  ],
+  [  [4,1,2,3], 2.5  ],
   [  [5,4,1,2,3], 3  ],
 );
 for my $test (@tests) {
   my ($data, $result) = @$test;
   is_approx(median($data), $result, "[@$data] has median $result");
-  my $k = int(@$data/2) + (@$data & 1);
-  my $kth = select_kth($data, $k);
-  my $median = median($data);
+  my $n = scalar(@$data);
+  my $kth = ($n & 1)
+    ? select_kth($data, int($n/2) + 1)
+    : 0.5 * (select_kth($data, $n/2) + select_kth($data, $n/2 + 1));
   is_approx(median($data), $kth, "[@$data] median() and select_kth() agree");
 }
 

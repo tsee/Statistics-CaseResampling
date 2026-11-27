@@ -270,6 +270,16 @@ sub is_close {
   ok($@, 'quantile rejects p < 0');
   eval { quantile([1..5], 1.01) };
   ok($@, 'quantile rejects p > 1');
+
+  # Exact even-n median, MAD, and quartile symmetry
+  is_close(median([0, 10]), 5.0, 1e-14, 'median([0, 10]) == 5');
+  is_close(median_absolute_deviation([0, 10]), 5.0, 1e-14, 'MAD([0, 10]) == 5 (was 0 before)');
+  is_close(median_absolute_deviation([1, 2, 3, 4]), 1.0, 1e-14, 'MAD([1, 2, 3, 4]) == 1');
+  for my $arr ([1..7], [1..8], [3.5, 1.2, 8.9, 2.4, 5.1, 7.7]) {
+    my $neg = [map { -$_ } @$arr];
+    is_close(median($neg), -median($arr), 1e-13, 'median(-X) == -median(X) for n=' . scalar(@$arr));
+    is_close(first_quartile($neg), -third_quartile($arr), 1e-13, 'Q1(-X) == -Q3(X) for n=' . scalar(@$arr));
+  }
 }
 
 # 9. Two-sided percentile, basic, and BCa confidence limits from samples
