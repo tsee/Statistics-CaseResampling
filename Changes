@@ -1,5 +1,14 @@
 Revision history for Perl extension Statistics::CaseResampling.
 
+0.19  (unreleased)
+  - Fix default PRNG seeding (previous setup(rand()) truncated to seed 0)
+    by seeding from native OS entropy (BCryptGenRandom/RtlGenRandom on
+    Windows, /dev/urandom on Unix) with a 32-bit-safe fallback that
+    preserves $!, and automatically reseed the default RNG after fork()
+    as well as ithreads CLONE.
+  - Use SvUV() in RdGen::setup_array() so full unsigned 32-bit seed words
+    are preserved on 32-bit-IV Perls.
+
 0.18  Sun Oct 11 10:00:00 2026
   - Fix wild stack pointer deallocation (SIGABRT free() invalid pointer)
     when passing empty arrays to resampling/statistical functions (SCR-01).

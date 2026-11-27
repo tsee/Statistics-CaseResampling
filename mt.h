@@ -16,11 +16,14 @@ enum { N = 624, M = 397 };
 struct mt {
     uint32_t mt[N];
     int mti;
+    int auto_seeded;
+    long pid;
 };
 
 struct mt *mt_setup(uint32_t seed);
 struct mt *mt_setup_array(uint32_t *array, int n);
 void mt_free(struct mt *self);
+int mt_os_entropy(uint32_t *out, int nwords);
 double mt_genrand(struct mt *self);
 
 #endif

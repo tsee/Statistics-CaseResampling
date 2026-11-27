@@ -33,10 +33,38 @@ our %EXPORT_TAGS = ('all' => \@EXPORT_OK);
 require XSLoader;
 XSLoader::load('Statistics::CaseResampling', $VERSION);
 
-our $Rnd = Statistics::CaseResampling::RdGen::setup(rand());
+our $Rnd;
+my $_Seed_Counter = 0;
+
+sub _fallback_seed {
+  my $tid = defined(&threads::tid) ? threads->tid() : 0;
+  return (
+    int(rand(4294967296)),
+    int(rand(4294967296)),
+    $$ & 0xffffffff,
+    time() & 0xffffffff,
+    $tid & 0xffffffff,
+    (++$_Seed_Counter) & 0xffffffff,
+  );
+}
+
+sub _new_default_rng {
+  local $!;
+  my @seed = Statistics::CaseResampling::RdGen::_os_entropy(4);
+  @seed = _fallback_seed() if @seed != 4;
+  my $rng = Statistics::CaseResampling::RdGen::setup_array(@seed);
+  $rng->_mark_auto_seeded($$);
+  return $rng;
+}
+
+sub _reseed_default_rng {
+  $Rnd = _new_default_rng();
+}
+
+$Rnd = _new_default_rng();
 
 sub CLONE {
-  $Rnd = Statistics::CaseResampling::RdGen::setup(rand());
+  $Rnd = _new_default_rng();
 }
 
 sub Statistics::CaseResampling::RdGen::CLONE_SKIP { 1 }

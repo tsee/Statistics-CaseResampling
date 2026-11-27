@@ -23,12 +23,34 @@ mt_setup_array( array, ... )
     U32 * array = U32ArrayPtr(aTHX_ items);
     U32 ix_array = 0;
     while (items--) {
-      array[ix_array] = (U32)SvIV(ST(ix_array));
+      array[ix_array] = (U32)SvUV(ST(ix_array));
       ix_array++;
     }
     RETVAL = mt_setup_array( (uint32_t*)array, ix_array );
   OUTPUT:
     RETVAL
+
+void
+mt__os_entropy(nwords)
+    I32 nwords
+  PREINIT:
+    uint32_t buf[64];
+    I32 i;
+  PPCODE:
+    if (nwords >= 1 && nwords <= 64 && mt_os_entropy(buf, nwords)) {
+      EXTEND(SP, nwords);
+      for (i = 0; i < nwords; ++i) {
+        mPUSHu((UV)buf[i]);
+      }
+    }
+
+void
+mt__mark_auto_seeded(self, pid)
+    Statistics::CaseResampling::RdGen self
+    IV pid
+  CODE:
+    self->auto_seeded = 1;
+    self->pid = (long)pid;
 
 void
 mt_DESTROY(self)

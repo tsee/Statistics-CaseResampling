@@ -1,7 +1,20 @@
 #include "mt.h"
 
+#include <errno.h>
 #include <stdlib.h>
 #include <stdio.h>
+
+#ifdef _WIN32
+#  ifndef WIN32_LEAN_AND_MEAN
+#    define WIN32_LEAN_AND_MEAN
+#  endif
+#  include <windows.h>
+#elif !defined(__VMS) && (defined(__unix__) || defined(__unix) || defined(__APPLE__) || defined(__linux__) || defined(__CYGWIN__))
+#  include <sys/types.h>
+#  include <fcntl.h>
+#  include <unistd.h>
+#  define CS_HAVE_URANDOM 1
+#endif
 
 /* This code is based on mt19937ar.c, written by Takuji Nishimura and
    Makoto Matsumoto (20020126). Further details are available at
@@ -30,8 +43,11 @@ struct mt *mt_setup(uint32_t seed)
 {
     struct mt *self = malloc(sizeof(struct mt));
 
-    if (self)
+    if (self) {
         mt_init_seed( self, seed );
+        self->auto_seeded = 0;
+        self->pid = 0;
+    }
 
     return self;
 }
@@ -44,6 +60,8 @@ struct mt *mt_setup_array( uint32_t *array, int n )
 
     if (self) {
         mt_init_seed( self, 19650218UL );
+        self->auto_seeded = 0;
+        self->pid = 0;
 
         i = 1; j = 0;
         k = ( N > n ? N : n );
@@ -72,6 +90,72 @@ void mt_free(struct mt *self)
 {
     if (self)
         free(self);
+}
+
+int mt_os_entropy(uint32_t *out, int nwords)
+{
+    if (out == NULL || nwords <= 0)
+        return 0;
+#ifdef _WIN32
+    {
+        typedef long (__stdcall *cs_bcrypt_fn)(void *, unsigned char *, unsigned long, unsigned long);
+        typedef unsigned char (__stdcall *cs_rtl_fn)(void *, unsigned long);
+        HMODULE hBcrypt;
+        HMODULE hAdvapi;
+        unsigned long nbytes = (unsigned long)((size_t)nwords * sizeof(uint32_t));
+
+        hBcrypt = LoadLibraryA("bcrypt.dll");
+        if (hBcrypt != NULL) {
+            cs_bcrypt_fn fn = (cs_bcrypt_fn)GetProcAddress(hBcrypt, "BCryptGenRandom");
+            if (fn != NULL && fn(NULL, (unsigned char *)out, nbytes, 0x00000002UL) == 0) {
+                FreeLibrary(hBcrypt);
+                return 1;
+            }
+            FreeLibrary(hBcrypt);
+        }
+
+        hAdvapi = LoadLibraryA("advapi32.dll");
+        if (hAdvapi != NULL) {
+            cs_rtl_fn fn = (cs_rtl_fn)GetProcAddress(hAdvapi, "SystemFunction036");
+            if (fn != NULL && fn(out, nbytes) != 0) {
+                FreeLibrary(hAdvapi);
+                return 1;
+            }
+            FreeLibrary(hAdvapi);
+        }
+        return 0;
+    }
+#elif defined(CS_HAVE_URANDOM)
+    {
+        int saved_errno = errno;
+        int fd;
+        unsigned char *ptr = (unsigned char *)out;
+        size_t need = (size_t)nwords * sizeof(uint32_t);
+        size_t got = 0;
+
+        fd = open("/dev/urandom", O_RDONLY);
+        if (fd < 0) {
+            errno = saved_errno;
+            return 0;
+        }
+        while (got < need) {
+            ssize_t r = read(fd, ptr + got, need - got);
+            if (r < 0) {
+                if (errno == EINTR)
+                    continue;
+                break;
+            }
+            if (r == 0)
+                break;
+            got += (size_t)r;
+        }
+        close(fd);
+        errno = saved_errno;
+        return (got == need) ? 1 : 0;
+    }
+#else
+    return 0;
+#endif
 }
 
 /* Returns a pseudorandom number which is uniformly distributed in [0,1) */

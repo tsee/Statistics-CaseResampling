@@ -113,6 +113,7 @@ struct mt*
 get_rnd(pTHX)
 {
   IV tmp;
+  struct mt* rnd;
   SV* therndsv = get_sv("Statistics::CaseResampling::Rnd", 0);
   if (therndsv == NULL
       || !SvROK(therndsv)
@@ -121,7 +122,27 @@ get_rnd(pTHX)
     croak("Random number generator not set up!");
   }
   tmp = SvIV((SV*)SvRV(therndsv));
-  return INT2PTR(struct mt*, tmp);
+  rnd = INT2PTR(struct mt*, tmp);
+  if (rnd != NULL && rnd->auto_seeded && rnd->pid != (long)PerlProc_getpid()) {
+    dSP;
+    ENTER;
+    SAVETMPS;
+    PUSHMARK(SP);
+    PUTBACK;
+    call_pv("Statistics::CaseResampling::_reseed_default_rng", G_VOID | G_DISCARD);
+    FREETMPS;
+    LEAVE;
+    therndsv = get_sv("Statistics::CaseResampling::Rnd", 0);
+    if (therndsv == NULL
+        || !SvROK(therndsv)
+        || !sv_derived_from(therndsv, "Statistics::CaseResampling::RdGen"))
+    {
+      croak("Random number generator not set up!");
+    }
+    tmp = SvIV((SV*)SvRV(therndsv));
+    rnd = INT2PTR(struct mt*, tmp);
+  }
+  return rnd;
 }
 
 
