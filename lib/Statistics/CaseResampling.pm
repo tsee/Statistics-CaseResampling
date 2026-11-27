@@ -5,7 +5,7 @@ use warnings;
 
 require Exporter;
 
-our $VERSION = '0.19';
+our $VERSION = '1.00';
 
 our @ISA = qw(Exporter);
 our @EXPORT_OK = qw(
