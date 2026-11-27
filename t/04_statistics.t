@@ -260,6 +260,32 @@ sub is_close {
   ok($@, '1-arg population_standard_deviation rejects empty array');
   eval { sample_standard_deviation([1]) };
   ok($@, '1-arg sample_standard_deviation rejects single-element array');
+
+  # Reject undef and non-numeric values while accepting numeric strings and NaN/Inf
+  for my $bad (undef, 'NA', '', '12abc', {}) {
+    my $label = defined($bad) ? (ref($bad) || "'$bad'") : 'undef';
+    eval { mean([1, $bad, 3]) };
+    ok($@, "mean rejects $label");
+    eval { median([1, $bad, 3]) };
+    ok($@, "median rejects $label");
+    eval { quantile([1, $bad, 3], 0.5) };
+    ok($@, "quantile rejects $label");
+    eval { resample([1, $bad, 3]) };
+    ok($@, "resample rejects $label");
+    eval { sample_standard_deviation([1, $bad, 3]) };
+    ok($@, "sample_standard_deviation rejects $label");
+    eval { population_standard_deviation([1, $bad, 3]) };
+    ok($@, "population_standard_deviation rejects $label");
+  }
+  eval { sample_standard_deviation('NA', [1, 2, 3]) };
+  ok($@, '2-arg sample_standard_deviation rejects non-numeric mean');
+  eval { population_standard_deviation(undef, [1, 2, 3]) };
+  ok($@, '2-arg population_standard_deviation rejects undef mean');
+
+  is_close(mean(['-3.5', '1.5', ' 2.0 ']), 0.0, 1e-14, 'mean accepts numeric strings');
+  is_close(median(['10', '2', '6']), 6.0, 1e-14, 'median accepts numeric strings');
+  ok(is_nan(mean([$nan, 1, 2])), 'mean accepts and propagates NaN');
+  is(mean([$inf, 1, 2]), $inf, 'mean accepts and propagates Inf');
 }
 
 # 8. quantile() Type 7 tests

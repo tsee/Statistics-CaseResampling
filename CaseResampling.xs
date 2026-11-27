@@ -24,6 +24,20 @@ U32ArrayPtr (pTHX_ int n)
   return SvPVX(sv);
 }
 
+static int
+cs_sv_to_double(pTHX_ SV* sv, double* out)
+{
+  if (sv == NULL)
+    return 0;
+  SvGETMAGIC(sv);
+  if (!SvOK(sv))
+    return 0;
+  if (!SvIOK(sv) && !SvNOK(sv) && !SvAMAGIC(sv) && !looks_like_number(sv))
+    return -1;
+  *out = SvNV(sv);
+  return 1;
+}
+
 double
 cs_mean_av(pTHX_ AV* sample)
 {
@@ -35,14 +49,19 @@ cs_mean_av(pTHX_ AV* sample)
 
   n = av_len(sample)+1;
   if (n <= 0)
-    return 0.;
+    croak("Cannot compute mean of empty sample");
 
   for (i = 0; i < n; ++i) {
     double x, t;
+    int ok;
     if (NULL == (elem = av_fetch(sample, i, 0))) {
       croak("Could not fetch element from array");
     }
-    x = SvNV(*elem);
+    ok = cs_sv_to_double(aTHX_ *elem, &x);
+    if (ok == 0)
+      croak("Undefined value in sample");
+    if (ok < 0)
+      croak("Non-numeric value in sample");
     if (!CS_ISFINITE(x))
       has_nonfinite = 1;
     t = sum + x;
@@ -69,8 +88,10 @@ cs_mean_av(pTHX_ AV* sample)
     double m = 0.;
     for (i = 0; i < n; ++i) {
       double d = (double)(i + 1);
+      double x;
       elem = av_fetch(sample, i, 0);
-      m = m * ((double)i / d) + SvNV(*elem) / d;
+      cs_sv_to_double(aTHX_ *elem, &x);
+      m = m * ((double)i / d) + x / d;
     }
     return m;
   }
@@ -95,10 +116,15 @@ cs_stddev_av(pTHX_ double mean, AV* sample, int is_sample)
 
   for (i = 0; i < n; ++i) {
     double val, d, ad;
+    int ok;
     if (NULL == (elem = av_fetch(sample, i, 0))) {
       croak("Could not fetch element from array");
     }
-    val = SvNV(*elem);
+    ok = cs_sv_to_double(aTHX_ *elem, &val);
+    if (ok == 0)
+      croak("Undefined value in sample");
+    if (ok < 0)
+      croak("Non-numeric value in sample");
     if (CS_ISNAN(val))
       return val;
     d = val - mean;
@@ -147,13 +173,18 @@ avToCAry(pTHX_ AV* in, double** out, I32* n)
   Newx(ary, thisN, double);
   *out = ary;
   for (i = 0; i < thisN; ++i) {
+    int ok;
     if (NULL == (elem = av_fetch(in, i, 0))) {
       Safefree(ary);
       *out = NULL;
       croak("Could not fetch element from array");
     }
-    else
-      ary[i] = SvNV(*elem);
+    ok = cs_sv_to_double(aTHX_ *elem, &ary[i]);
+    if (ok <= 0) {
+      Safefree(ary);
+      *out = NULL;
+      croak(ok == 0 ? "Undefined value in sample" : "Non-numeric value in sample");
+    }
   }
 }
 
@@ -312,10 +343,11 @@ median(sample)
     double* csample = NULL;
   CODE:
     avToCAry(aTHX_ sample, &csample, &nelem);
-    if (nelem == 0)
-      RETVAL = 0.;
-    else
-      RETVAL = cs_median(csample, nelem);
+    if (nelem == 0) {
+      Safefree(csample);
+      croak("Cannot compute median of empty sample");
+    }
+    RETVAL = cs_median(csample, nelem);
     Safefree(csample);
   OUTPUT: RETVAL
 
@@ -327,9 +359,11 @@ median_absolute_deviation(sample)
     double* csample = NULL;
   CODE:
     avToCAry(aTHX_ sample, &csample, &nelem);
-    if (nelem == 0)
-      RETVAL = 0.;
-    else {
+    if (nelem == 0) {
+      Safefree(csample);
+      croak("Cannot compute median absolute deviation of empty sample");
+    }
+    {
       I32 i;
       double* absdev;
 
@@ -355,10 +389,11 @@ first_quartile(sample)
     double* csample = NULL;
   CODE:
     avToCAry(aTHX_ sample, &csample, &nelem);
-    if (nelem == 0)
-      RETVAL = 0.;
-    else
-      RETVAL = cs_first_quartile(csample, nelem);
+    if (nelem == 0) {
+      Safefree(csample);
+      croak("Cannot compute first quartile of empty sample");
+    }
+    RETVAL = cs_first_quartile(csample, nelem);
     Safefree(csample);
   OUTPUT: RETVAL
 
@@ -371,10 +406,11 @@ third_quartile(sample)
     double* csample = NULL;
   CODE:
     avToCAry(aTHX_ sample, &csample, &nelem);
-    if (nelem == 0)
-      RETVAL = 0.;
-    else
-      RETVAL = cs_third_quartile(csample, nelem);
+    if (nelem == 0) {
+      Safefree(csample);
+      croak("Cannot compute third quartile of empty sample");
+    }
+    RETVAL = cs_third_quartile(csample, nelem);
     Safefree(csample);
   OUTPUT: RETVAL
 
@@ -406,9 +442,12 @@ sample_standard_deviation(...)
     }
     else if (items == 2) {
       SV* arg = ST(1);
+      int ok;
       if (!SvROK(arg) || SvTYPE(SvRV(arg)) != SVt_PVAV)
         croak("sample_standard_deviation: second argument must be an array reference");
-      mean_val = SvNV(ST(0));
+      ok = cs_sv_to_double(aTHX_ ST(0), &mean_val);
+      if (ok <= 0)
+        croak(ok == 0 ? "Undefined mean value" : "Non-numeric mean value");
       sample = (AV*)SvRV(arg);
       n = av_len(sample)+1;
       if (n < 2)
@@ -440,9 +479,12 @@ population_standard_deviation(...)
     }
     else if (items == 2) {
       SV* arg = ST(1);
+      int ok;
       if (!SvROK(arg) || SvTYPE(SvRV(arg)) != SVt_PVAV)
         croak("population_standard_deviation: second argument must be an array reference");
-      mean_val = SvNV(ST(0));
+      ok = cs_sv_to_double(aTHX_ ST(0), &mean_val);
+      if (ok <= 0)
+        croak(ok == 0 ? "Undefined mean value" : "Non-numeric mean value");
       sample = (AV*)SvRV(arg);
       n = av_len(sample)+1;
       if (n < 1)
@@ -526,21 +568,23 @@ median_simple_confidence_limits(sample, confidence, ...)
     }
     rnd = get_rnd(aTHX);
     avToCAry(aTHX_ sample, &csample, &nelem);
-    if (nelem != 0) {
-      median = cs_median(csample, nelem);
-      Newx(medians, runs, double);
-      Newx(destsample, nelem, double);
-      for (i_run = 0; i_run < runs; ++i_run) {
-        do_resample(csample, nelem, rnd, destsample);
-        medians[i_run] = cs_median(destsample, nelem);
-      }
-      Safefree(destsample);
-      q_hi = cs_quantile(medians, runs, 1. - 0.5 * alpha);
-      q_lo = cs_quantile(medians, runs, 0.5 * alpha);
-      lower_ci = 2.*median - q_hi;
-      upper_ci = 2.*median - q_lo;
-      Safefree(medians);
+    if (nelem == 0) {
+      Safefree(csample);
+      croak("Cannot compute confidence limits of empty sample");
     }
+    median = cs_median(csample, nelem);
+    Newx(medians, runs, double);
+    Newx(destsample, nelem, double);
+    for (i_run = 0; i_run < runs; ++i_run) {
+      do_resample(csample, nelem, rnd, destsample);
+      medians[i_run] = cs_median(destsample, nelem);
+    }
+    Safefree(destsample);
+    q_hi = cs_quantile(medians, runs, 1. - 0.5 * alpha);
+    q_lo = cs_quantile(medians, runs, 0.5 * alpha);
+    lower_ci = 2.*median - q_hi;
+    upper_ci = 2.*median - q_lo;
+    Safefree(medians);
     Safefree(csample);
     EXTEND(SP, 3);
     mPUSHn(lower_ci);
@@ -567,12 +611,14 @@ simple_confidence_limits_from_samples(statistic, statistics, confidence)
       croak("Confidence level has to be in (0, 1)");
     }
     avToCAry(aTHX_ statistics, &cstatistics, &nelem);
-    if (nelem != 0) {
-      q_hi = cs_quantile(cstatistics, nelem, 1. - 0.5 * alpha);
-      q_lo = cs_quantile(cstatistics, nelem, 0.5 * alpha);
-      lower_ci = 2.*statistic - q_hi;
-      upper_ci = 2.*statistic - q_lo;
+    if (nelem == 0) {
+      Safefree(cstatistics);
+      croak("Cannot compute confidence limits from empty sample");
     }
+    q_hi = cs_quantile(cstatistics, nelem, 1. - 0.5 * alpha);
+    q_lo = cs_quantile(cstatistics, nelem, 0.5 * alpha);
+    lower_ci = 2.*statistic - q_hi;
+    upper_ci = 2.*statistic - q_lo;
     Safefree(cstatistics);
     EXTEND(SP, 3);
     mPUSHn(lower_ci);

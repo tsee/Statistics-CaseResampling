@@ -14,6 +14,13 @@ Revision history for Perl extension Statistics::CaseResampling.
       * Widen approx_erf_inv() from (0, 1) to its true domain (-1, 1).
       * Enforce alpha in (0, 1] in alpha_to_nsigma() and nsigma >= 0 in
         nsigma_to_alpha(), rejecting out-of-range and NaN inputs.
+  - [BREAKING] Croak cleanly on empty samples in mean(), median(),
+    median_absolute_deviation(), first_quartile(), third_quartile(),
+    median_simple_confidence_limits(), and
+    simple_confidence_limits_from_samples() instead of silently returning 0.
+    (resample(), resample_medians(), and resample_means() still return [].)
+  - [BREAKING] Reject undef and non-numeric elements in sample arrays and
+    mean arguments instead of silently coercing them to 0.0.
 
 0.19  Fri Nov 27 10:15:00 2026
   - Fix default PRNG seeding (previous setup(rand()) truncated to seed 0)
