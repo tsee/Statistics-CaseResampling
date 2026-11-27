@@ -4,31 +4,31 @@ NAME
 
 SYNOPSIS
       use Statistics::CaseResampling ':all';
-
+  
       my $sample = [1,3,5,7,1,2,9,4,6,8]; # ... usually MUCH more data ...
       my $confidence = 0.95; # 95% confidence limits (~1.96*sigma)
       #my $confidence = 1 - nsigma_to_alpha(1); # ~1*sigma (~68.27% confidence limits)
-
+  
       # calculate the median of the sample with distribution-free exact
       # binomial confidence limits:
       my ($lower_cl, $median, $upper_cl)
         = median_exact_confidence_limits($sample, $confidence);
-
+  
       # or using percentile bootstrapping (defaults to 1000 resamples; use
       # 5000-10000+ for reliable tail limits):
       my ($lower_cl_boot, $median_boot, $upper_cl_boot)
         = median_percentile_confidence_limits($sample, $confidence, 5000);
-
+  
       # or all-in-C BCa bootstrap confidence limits for the mean:
       my ($lower_bca, $mean_bca, $upper_bca)
         = mean_bca_confidence_limits($sample, $confidence, 5000);
-
+  
       # There are many auxiliary functions:
-
+  
       my $resampled = resample($sample);
       # $resampled is now a random set of measurements from $sample,
       # including potential duplicates
-
+  
       my $medians = resample_medians($sample, $n_resamples);
       # $medians is now an array reference containing the medians
       # of $n_resamples resample runs
@@ -36,12 +36,12 @@ SYNOPSIS
       # repeated resample() calls!
       # Analogously:
       my $means = resample_means($sample, $n_resamples);
-
+  
       # you can get two-sided percentile (or basic, or BCa) confidence limits
       # from a set of separately resampled statistics, too:
       my ($lower_m, $mean, $upper_m)
         = percentile_confidence_limits_from_samples(mean($sample), $means, $confidence);
-
+  
       # utility functions:
       print median([1..5]), "\n"; # prints 3
       print mean([1..5]), "\n"; # prints 3, too, surprise!
