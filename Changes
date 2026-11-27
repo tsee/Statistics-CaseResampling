@@ -29,6 +29,11 @@ Revision history for Perl extension Statistics::CaseResampling.
   - Add Monte Carlo empirical coverage tests in t/05_coverage.t, add
     cross-platform GitHub Actions CI (.github/workflows/ci.yml), and
     update POD/README to document all 1.00 fixes and new functions.
+  - Validate scalar numeric/undef parameters across all XS entrypoints,
+    prevent memory leak in bca_confidence_limits_from_samples() on invalid
+    jackknife elements, guard RdGen allocations against NULL/OOM, share
+    implementation via ALIAS for basic/simple_confidence_limits_from_samples,
+    and fix usage message typo in median_simple_confidence_limits.
 
 0.19  Fri Nov 27 10:15:00 2026
   - Fix default PRNG seeding (previous setup(rand()) truncated to seed 0)

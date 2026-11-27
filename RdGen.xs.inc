@@ -14,6 +14,8 @@ mt_setup(seed)
   U32     seed
   CODE:
     RETVAL = mt_setup(seed);
+    if (RETVAL == NULL)
+      croak("Out of memory allocating RdGen");
   OUTPUT:
     RETVAL
 
@@ -27,6 +29,8 @@ mt_setup_array( array, ... )
       ix_array++;
     }
     RETVAL = mt_setup_array( (uint32_t*)array, ix_array );
+    if (RETVAL == NULL)
+      croak("Out of memory allocating RdGen");
   OUTPUT:
     RETVAL
 
@@ -49,6 +53,8 @@ mt__mark_auto_seeded(self, pid)
     Statistics::CaseResampling::RdGen self
     IV pid
   CODE:
+    if (self == NULL)
+      croak("Invalid RdGen object");
     self->auto_seeded = 1;
     self->pid = (long)pid;
 
@@ -62,6 +68,8 @@ double
 mt_genrand(self)
     Statistics::CaseResampling::RdGen self
   CODE:
+    if (self == NULL)
+      croak("Invalid RdGen object");
     RETVAL = mt_genrand(self);
   OUTPUT:
     RETVAL

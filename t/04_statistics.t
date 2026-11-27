@@ -540,4 +540,73 @@ sub is_close {
   cmp_ok($ls2, '<=', $us2, 'mean_studentized_confidence_limits n=2 ordered');
 }
 
+# 13. Scalar undef / non-numeric validation and BCa error-path cleanup
+{
+  my $sample = [1..10];
+  for my $bad (undef, 'abc', '') {
+    my $label = defined($bad) ? "'$bad'" : 'undef';
+    eval { quantile($sample, $bad) };
+    ok($@, "quantile rejects scalar p=$label");
+    eval { select_kth($sample, $bad) };
+    ok($@, "select_kth rejects scalar kth=$label");
+    eval { resample_medians($sample, $bad) };
+    ok($@, "resample_medians rejects runs=$label");
+    eval { resample_means($sample, $bad) };
+    ok($@, "resample_means rejects runs=$label");
+    eval { resample_quantiles($sample, $bad, 10) };
+    ok($@, "resample_quantiles rejects p=$label");
+    eval { resample_quantiles($sample, 0.5, $bad) };
+    ok($@, "resample_quantiles rejects runs=$label");
+    eval { simple_confidence_limits_from_samples($bad, $sample, 0.95) };
+    ok($@, "simple_confidence_limits_from_samples rejects stat=$label");
+    eval { simple_confidence_limits_from_samples(5, $sample, $bad) };
+    ok($@, "simple_confidence_limits_from_samples rejects conf=$label");
+    eval { basic_confidence_limits_from_samples($bad, $sample, 0.95) };
+    ok($@, "basic_confidence_limits_from_samples rejects stat=$label");
+    eval { basic_confidence_limits_from_samples(5, $sample, $bad) };
+    ok($@, "basic_confidence_limits_from_samples rejects conf=$label");
+    eval { percentile_confidence_limits_from_samples($bad, $sample, 0.95) };
+    ok($@, "percentile_confidence_limits_from_samples rejects stat=$label");
+    eval { percentile_confidence_limits_from_samples(5, $sample, $bad) };
+    ok($@, "percentile_confidence_limits_from_samples rejects conf=$label");
+    eval { bca_confidence_limits_from_samples($bad, $sample, $sample, 0.95) };
+    ok($@, "bca_confidence_limits_from_samples rejects stat=$label");
+    eval { bca_confidence_limits_from_samples(5, $sample, $sample, $bad) };
+    ok($@, "bca_confidence_limits_from_samples rejects conf=$label");
+    eval { median_simple_confidence_limits($sample, $bad) };
+    ok($@, "median_simple_confidence_limits rejects conf=$label");
+    eval { median_simple_confidence_limits($sample, 0.95, $bad) };
+    ok($@, "median_simple_confidence_limits rejects runs=$label");
+    eval { median_percentile_confidence_limits($sample, $bad) };
+    ok($@, "median_percentile_confidence_limits rejects conf=$label");
+    eval { median_percentile_confidence_limits($sample, 0.95, $bad) };
+    ok($@, "median_percentile_confidence_limits rejects runs=$label");
+    eval { median_exact_confidence_limits($sample, $bad) };
+    ok($@, "median_exact_confidence_limits rejects conf=$label");
+    eval { mean_percentile_confidence_limits($sample, $bad) };
+    ok($@, "mean_percentile_confidence_limits rejects conf=$label");
+    eval { mean_percentile_confidence_limits($sample, 0.95, $bad) };
+    ok($@, "mean_percentile_confidence_limits rejects runs=$label");
+    eval { mean_bca_confidence_limits($sample, $bad) };
+    ok($@, "mean_bca_confidence_limits rejects conf=$label");
+    eval { mean_bca_confidence_limits($sample, 0.95, $bad) };
+    ok($@, "mean_bca_confidence_limits rejects runs=$label");
+    eval { mean_studentized_confidence_limits($sample, $bad) };
+    ok($@, "mean_studentized_confidence_limits rejects conf=$label");
+    eval { mean_studentized_confidence_limits($sample, 0.95, $bad) };
+    ok($@, "mean_studentized_confidence_limits rejects runs=$label");
+    eval { approx_erf($bad) };
+    ok($@, "approx_erf rejects x=$label");
+    eval { approx_erf_inv($bad) };
+    ok($@, "approx_erf_inv rejects x=$label");
+    eval { alpha_to_nsigma($bad) };
+    ok($@, "alpha_to_nsigma rejects alpha=$label");
+    eval { nsigma_to_alpha($bad) };
+    ok($@, "nsigma_to_alpha rejects nsigma=$label");
+  }
+
+  eval { bca_confidence_limits_from_samples(5, $sample, [1, 'bad', 3], 0.95) };
+  like($@, qr/Non-numeric value in sample/, 'bca_confidence_limits_from_samples rejects invalid jackknife cleanly');
+}
+
 done_testing();
