@@ -23,9 +23,21 @@ sub is_close {
 # 1. Default PRNG seeding across separate subprocesses
 {
   my @blib = map { "-I$_" } grep { -d $_ } ('blib/lib', 'blib/arch');
-  my $cmd_args = join(' ', @blib);
-  my $out1 = `"$^X" $cmd_args -MStatistics::CaseResampling=resample -e "print join(',', \@{resample([1..100])})"`;
-  my $out2 = `"$^X" $cmd_args -MStatistics::CaseResampling=resample -e "print join(',', \@{resample([1..100])})"`;
+  my $run_sub = sub {
+    my @cmd = ($^X, @blib, '-MStatistics::CaseResampling=resample',
+               '-e', 'print join(q{,}, @{resample([1..100])})');
+    if ($^O eq 'MSWin32' && $] < 5.022) {
+      my $qcmd = join(' ', map { qq{"$_"} } @cmd);
+      return `$qcmd`;
+    }
+    open my $fh, '-|', @cmd or die "spawn $^X: $!";
+    local $/;
+    my $out = <$fh>;
+    close $fh;
+    return defined($out) ? $out : '';
+  };
+  my $out1 = $run_sub->();
+  my $out2 = $run_sub->();
   ok(length($out1) > 0 && length($out2) > 0, 'subprocess resamples produced output');
   isnt($out1, $out2, 'default RNG produces distinct sequences across processes');
 }

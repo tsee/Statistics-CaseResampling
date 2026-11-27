@@ -585,7 +585,7 @@ select_kth(sample, kth_sv)
     if (!CS_ISFINITE(kth_d) || kth_d < 1. || kth_d > (double)nelem) {
       Safefree(csample);
       kth = CS_ISFINITE(kth_d) ? (I32)kth_d : 0;
-      croak("Can't select %ith smallest element from a list of %i elements", kth, nelem);
+      croak("Can't select %ith smallest element from a list of %i elements", (int)kth, (int)nelem);
     }
     kth = (I32)kth_d;
     RETVAL = cs_select(csample, nelem, kth-1);
