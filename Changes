@@ -15,6 +15,11 @@ Revision history for Perl extension Statistics::CaseResampling.
     confidence level and approx_erf_inv() domain guards.
   - Prevent signed 32-bit multiplication overflow in third_quartile() on
     very large samples.
+  - Upgrade mean() to Neumaier compensated summation with overflow-safe
+    incremental fallback; upgrade standard deviation functions to scaled
+    single-pass summation (avoiding overflow/underflow) and allow optional
+    1-argument calling form sample_standard_deviation(\@sample) and
+    population_standard_deviation(\@sample).
 
 0.18  Sun Oct 11 10:00:00 2026
   - Fix wild stack pointer deallocation (SIGABRT free() invalid pointer)

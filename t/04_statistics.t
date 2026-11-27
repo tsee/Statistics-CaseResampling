@@ -171,4 +171,43 @@ sub is_close {
   ok($@, 'simple_confidence_limits_from_samples rejects NaN confidence');
 }
 
+# 7. Numerical stability: mean and standard deviations
+{
+  # Compensated mean avoids catastrophic cancellation
+  my @cancel = (1e16, (1) x 1000, -1e16);
+  is_close(mean(\@cancel), 1000 / 1002, 1e-12, 'Neumaier compensated mean avoids cancellation');
+
+  # Overflow-safe mean for huge finite values
+  is_close(mean([1e308, 1e308]), 1e308, 1e-14, 'mean([1e308, 1e308]) does not overflow to Inf');
+  is_close(mean([-1e308, 1e308]), 0.0, 1e-14, 'mean([-1e308, 1e308]) is 0');
+
+  # 1-arg and 2-arg standard deviations
+  my $s = [2, 4, 4, 4, 5, 5, 7, 9];
+  is_close(population_standard_deviation($s), 2.0, 1e-12, '1-arg population_standard_deviation');
+  is_close(sample_standard_deviation($s), sqrt(32 / 7), 1e-12, '1-arg sample_standard_deviation');
+  is_close(sample_standard_deviation(5.0, $s), sqrt(32 / 7), 1e-12, '2-arg sample_standard_deviation matches 1-arg');
+
+  # Scaling avoids overflow and underflow
+  my $huge = [1e200, 2e200, 3e200];
+  is_close(sample_standard_deviation($huge), 1e200, 1e-12, 'sample_standard_deviation scales at 1e200 without overflow');
+  my $tiny = [1e-200, 2e-200, 3e-200];
+  is_close(sample_standard_deviation($tiny), 1e-200, 1e-12, 'sample_standard_deviation scales at 1e-200 without underflow');
+
+  # Constant and Inf/NaN cases
+  is(sample_standard_deviation([7, 7, 7]), 0, 'constant sample has 0 sample SD');
+  is(population_standard_deviation([7]), 0, 'single-element population SD is 0');
+  ok(is_nan(sample_standard_deviation([1, 2, $nan])), 'sample SD propagates NaN');
+  ok(is_nan(sample_standard_deviation([1, 2, $inf])), '1-arg sample SD with +Inf returns NaN (Inf - Inf mean)');
+  is(sample_standard_deviation(0, [1, 2, $inf]), $inf, '2-arg sample SD with finite mean and +Inf returns +Inf');
+
+  eval { sample_standard_deviation(1, 2, [1, 2]) };
+  ok($@, 'sample_standard_deviation rejects 3 args');
+  eval { sample_standard_deviation('not_an_array') };
+  ok($@, 'sample_standard_deviation rejects non-arrayref');
+  eval { population_standard_deviation([]) };
+  ok($@, '1-arg population_standard_deviation rejects empty array');
+  eval { sample_standard_deviation([1]) };
+  ok($@, '1-arg sample_standard_deviation rejects single-element array');
+}
+
 done_testing();

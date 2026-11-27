@@ -106,9 +106,45 @@ cs_mean(double* sample, I32 n)
 {
   I32 i;
   double sum = 0.;
-  for (i = 0; i < n; ++i)
-    sum += sample[i];
-  return sum/(double)n;
+  double c = 0.;
+  int has_nonfinite = 0;
+
+  if (n <= 0)
+    return 0.;
+
+  for (i = 0; i < n; ++i) {
+    double x = sample[i];
+    double t;
+    if (!CS_ISFINITE(x))
+      has_nonfinite = 1;
+    t = sum + x;
+    if (CS_ISFINITE(t)) {
+      if (fabs(sum) >= fabs(x))
+        c += (sum - t) + x;
+      else
+        c += (x - t) + sum;
+    }
+    sum = t;
+  }
+
+  if (CS_ISFINITE(sum)) {
+    double total = sum + c;
+    if (CS_ISFINITE(total))
+      return total / (double)n;
+  }
+
+  if (has_nonfinite)
+    return sum / (double)n;
+
+  /* All inputs were finite, but sum overflowed: compute scaled incremental mean */
+  {
+    double m = 0.;
+    for (i = 0; i < n; ++i) {
+      double d = (double)(i + 1);
+      m = m * ((double)i / d) + sample[i] / d;
+    }
+    return m;
+  }
 }
 
 void

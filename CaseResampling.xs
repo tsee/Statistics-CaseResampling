@@ -7,6 +7,7 @@
 
 #include "mt.h"
 #include "stats.h"
+#include <math.h>
 #include <stdlib.h>
 
 
@@ -28,39 +29,104 @@ cs_mean_av(pTHX_ AV* sample)
 {
   I32 i, n;
   SV** elem;
-  double sum;
+  double sum = 0.;
+  double c = 0.;
+  int has_nonfinite = 0;
+
   n = av_len(sample)+1;
   if (n <= 0)
     return 0.;
-  sum = 0.;
+
   for (i = 0; i < n; ++i) {
+    double x, t;
     if (NULL == (elem = av_fetch(sample, i, 0))) {
       croak("Could not fetch element from array");
     }
-    else
-      sum += SvNV(*elem);
+    x = SvNV(*elem);
+    if (!CS_ISFINITE(x))
+      has_nonfinite = 1;
+    t = sum + x;
+    if (CS_ISFINITE(t)) {
+      if (fabs(sum) >= fabs(x))
+        c += (sum - t) + x;
+      else
+        c += (x - t) + sum;
+    }
+    sum = t;
   }
-  return sum/(double)n;
+
+  if (CS_ISFINITE(sum)) {
+    double total = sum + c;
+    if (CS_ISFINITE(total))
+      return total / (double)n;
+  }
+
+  if (has_nonfinite)
+    return sum / (double)n;
+
+  /* All inputs were finite, but sum overflowed: use scaled incremental mean */
+  {
+    double m = 0.;
+    for (i = 0; i < n; ++i) {
+      double d = (double)(i + 1);
+      elem = av_fetch(sample, i, 0);
+      m = m * ((double)i / d) + SvNV(*elem) / d;
+    }
+    return m;
+  }
 }
 
 double
-cs_sum_deviation_squared_av(pTHX_ double mean, AV* sample)
+cs_stddev_av(pTHX_ double mean, AV* sample, int is_sample)
 {
   I32 i, n;
   SV** elem;
-  double sum;
+  double scale = 0.;
+  double ssq = 1.;
+  int has_inf = 0;
+
   n = av_len(sample)+1;
   if (n <= 0)
     return 0.;
-  sum = 0.;
+  if (CS_ISNAN(mean))
+    return mean;
+  if (!CS_ISFINITE(mean))
+    has_inf = 1;
+
   for (i = 0; i < n; ++i) {
+    double val, d, ad;
     if (NULL == (elem = av_fetch(sample, i, 0))) {
       croak("Could not fetch element from array");
     }
-    else
-      sum += pow(SvNV(*elem)-mean, 2);
+    val = SvNV(*elem);
+    if (CS_ISNAN(val))
+      return val;
+    d = val - mean;
+    if (CS_ISNAN(d))
+      return d;
+    if (!CS_ISFINITE(d)) {
+      has_inf = 1;
+      continue;
+    }
+    ad = fabs(d);
+    if (ad > 0.) {
+      if (scale < ad) {
+        double r = scale / ad;
+        ssq = 1. + ssq * r * r;
+        scale = ad;
+      }
+      else {
+        double r = ad / scale;
+        ssq += r * r;
+      }
+    }
   }
-  return sum;
+
+  if (has_inf)
+    return HUGE_VAL;
+  if (scale == 0.)
+    return 0.;
+  return scale * sqrt(ssq / (double)(is_sample ? n - 1 : n));
 }
 
 void
@@ -322,32 +388,70 @@ mean(sample)
 
 
 double
-sample_standard_deviation(mean, sample)
-    SV* mean
-    AV* sample
+sample_standard_deviation(...)
   PREINIT:
+    AV* sample = NULL;
+    double mean_val = 0.;
     I32 n;
   CODE:
-    n = av_len(sample)+1;
-    if (n < 2)
-      croak("Sample standard deviation requires at least 2 data points");
-    RETVAL =  cs_sum_deviation_squared_av(aTHX_ SvNV(mean), sample);
-    RETVAL = pow( RETVAL / (double)(n - 1), 0.5 );
+    if (items == 1) {
+      SV* arg = ST(0);
+      if (!SvROK(arg) || SvTYPE(SvRV(arg)) != SVt_PVAV)
+        croak("sample_standard_deviation: argument must be an array reference");
+      sample = (AV*)SvRV(arg);
+      n = av_len(sample)+1;
+      if (n < 2)
+        croak("Sample standard deviation requires at least 2 data points");
+      mean_val = cs_mean_av(aTHX_ sample);
+    }
+    else if (items == 2) {
+      SV* arg = ST(1);
+      if (!SvROK(arg) || SvTYPE(SvRV(arg)) != SVt_PVAV)
+        croak("sample_standard_deviation: second argument must be an array reference");
+      mean_val = SvNV(ST(0));
+      sample = (AV*)SvRV(arg);
+      n = av_len(sample)+1;
+      if (n < 2)
+        croak("Sample standard deviation requires at least 2 data points");
+    }
+    else {
+      croak("Usage: sample_standard_deviation([$mean,] \\@sample)");
+    }
+    RETVAL = cs_stddev_av(aTHX_ mean_val, sample, 1);
   OUTPUT: RETVAL
 
 
 double
-population_standard_deviation(mean, sample)
-    SV* mean
-    AV* sample
+population_standard_deviation(...)
   PREINIT:
+    AV* sample = NULL;
+    double mean_val = 0.;
     I32 n;
   CODE:
-    n = av_len(sample)+1;
-    if (n < 1)
-      croak("Population standard deviation requires at least 1 data point");
-    RETVAL =  cs_sum_deviation_squared_av(aTHX_ SvNV(mean), sample);
-    RETVAL = pow( RETVAL / (double)n, 0.5 );
+    if (items == 1) {
+      SV* arg = ST(0);
+      if (!SvROK(arg) || SvTYPE(SvRV(arg)) != SVt_PVAV)
+        croak("population_standard_deviation: argument must be an array reference");
+      sample = (AV*)SvRV(arg);
+      n = av_len(sample)+1;
+      if (n < 1)
+        croak("Population standard deviation requires at least 1 data point");
+      mean_val = cs_mean_av(aTHX_ sample);
+    }
+    else if (items == 2) {
+      SV* arg = ST(1);
+      if (!SvROK(arg) || SvTYPE(SvRV(arg)) != SVt_PVAV)
+        croak("population_standard_deviation: second argument must be an array reference");
+      mean_val = SvNV(ST(0));
+      sample = (AV*)SvRV(arg);
+      n = av_len(sample)+1;
+      if (n < 1)
+        croak("Population standard deviation requires at least 1 data point");
+    }
+    else {
+      croak("Usage: population_standard_deviation([$mean,] \\@sample)");
+    }
+    RETVAL = cs_stddev_av(aTHX_ mean_val, sample, 0);
   OUTPUT: RETVAL
 
 
