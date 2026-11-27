@@ -300,6 +300,20 @@ sub is_close {
   my ($bl20, $bs20, $bu20) = basic_confidence_limits_from_samples(40, $boot, 0.20);
   cmp_ok($bl20, '<=', $bu20, 'basic 20% CI not inverted');
 
+  # simple_confidence_limits_from_samples now uses two-sided alpha/2 + Type 7 interpolation
+  my ($sl, $ss, $su) = simple_confidence_limits_from_samples(40, $boot, 0.90);
+  is_close($sl, $bl, 1e-12, 'simple_confidence_limits_from_samples 90% CI lower matches basic');
+  is($ss, 40, 'simple_confidence_limits_from_samples stat == 40');
+  is_close($su, $bu, 1e-12, 'simple_confidence_limits_from_samples 90% CI upper matches basic');
+
+  my ($sl20, $ss20, $su20) = simple_confidence_limits_from_samples(40, $boot, 0.20);
+  cmp_ok($sl20, '<=', $su20, 'simple_confidence_limits_from_samples 20% CI not inverted');
+
+  my ($msl, $msm, $msu) = median_simple_confidence_limits([1..21], 0.20, 200);
+  cmp_ok($msl, '<=', $msu, 'median_simple_confidence_limits 20% CI not inverted');
+  my ($msl0, $msm0, $msu0) = median_simple_confidence_limits([1..21], 0.0001, 200);
+  cmp_ok($msl0, '<=', $msu0, 'median_simple_confidence_limits 0.0001 CI not inverted');
+
   # BCa: with unbiased symmetric boot (50% < stat) and symmetric jackknife (a=0),
   # BCa must match percentile CI
   my ($bcal, $bcas, $bcau) = bca_confidence_limits_from_samples(50, $boot, [49, 50, 51], 0.90);
