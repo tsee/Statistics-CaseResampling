@@ -163,4 +163,21 @@ use Statistics::CaseResampling ':all';
   ok($val >= 0 && $val < 1, 'genrand produces random number in [0, 1)');
 }
 
+# SCR-10: No CLONE_SKIP redefinition warning when loading under perl -w (GH #3)
+{
+  require IPC::Open3;
+  require Symbol;
+  is(Statistics::CaseResampling::RdGen::CLONE_SKIP(), 1, 'RdGen::CLONE_SKIP returns 1');
+
+  my @blib = map { "-I$_" } grep { -d $_ } ('blib/lib', 'blib/arch');
+  my $err = Symbol::gensym();
+  my $pid = IPC::Open3::open3(undef, my $out, $err, $^X, @blib, '-w', '-e', 'require Statistics::CaseResampling');
+  my $stderr = do { local $/; <$err> };
+  close $out;
+  close $err;
+  waitpid($pid, 0);
+  is($? >> 8, 0, 'perl -we require Statistics::CaseResampling exited cleanly');
+  is(defined($stderr) ? $stderr : '', '', 'no warnings emitted when loading under -w');
+}
+
 done_testing();

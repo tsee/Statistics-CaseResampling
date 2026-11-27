@@ -1,5 +1,10 @@
 Revision history for Perl extension Statistics::CaseResampling.
 
+1.01  (unreleased)
+  - Remove duplicate Perl definition of Statistics::CaseResampling::RdGen::CLONE_SKIP
+    from CaseResampling.pm (already provided by XS in RdGen.xs.inc), fixing the
+    "Subroutine ... redefined" warning under perl -w (GH #3).
+
 1.00  Fri Nov 27 11:45:00 2026
   - [BREAKING] Fix two-sided alpha/2 tail probabilities and Type 7 quantile
     interpolation in simple_confidence_limits_from_samples() and

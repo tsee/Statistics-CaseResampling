@@ -77,8 +77,6 @@ sub CLONE {
   $Rnd = _new_default_rng();
 }
 
-sub Statistics::CaseResampling::RdGen::CLONE_SKIP { 1 }
-
 
 1;
 __END__
