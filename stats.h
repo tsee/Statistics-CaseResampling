@@ -39,20 +39,13 @@ void do_resample(double* original, I32 n, struct mt* rdgen, double* dest);
 /* double cs_median(double* sample, I32 n)  */
 
 
-/* an approximate error function and its inverse
- * Implemented after
- * Winitzki, Sergei (6 February 2008).
- * "A handy approximation for the error function and its inverse" (PDF). 
- * http://homepages.physik.uni-muenchen.de/~Winitzki/erf-approx.pdf
- *
- * Quoting: erf: Rel. precision better than 1.3e-4
- *          erf_inv: Rel. precision better than 2e-3
- *
- * erf(x) defined in the R
- * erf_inv(x) defined in (0,1)
- */
+/* error function and inverse */
 double cs_approx_erf(double x);
 double cs_approx_erf_inv(double x);
+
+/* standard normal CDF and inverse CDF (quantile) */
+double cs_norm_cdf(double z);
+double cs_norm_ppf(double p);
 
 /* calculate the no. of std. dev. nsigma
  * from alpha, where alpha = 1 - P
@@ -61,7 +54,7 @@ double cs_approx_erf_inv(double x);
  */
 double cs_alpha_to_nsigma(double alpha);
 
-/* inverse of cs_nsigma_from_alpha:
+/* inverse of cs_alpha_to_nsigma:
  * Calculate the probability that a measurement will be
  * outside the bounds of n*sigma around the mean.
  */

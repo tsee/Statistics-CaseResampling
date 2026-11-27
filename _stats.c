@@ -2,7 +2,24 @@
 #include <math.h>
 
 #ifndef M_PI
-#  define M_PI 3.14159265
+#  define M_PI 3.14159265358979323846264338327950288
+#endif
+
+#ifndef M_SQRT2
+#  define M_SQRT2 1.41421356237309504880168872420969808
+#endif
+
+#ifndef M_LN2
+#  define M_LN2 0.693147180559945309417232121458176568
+#endif
+
+#define CS_SQRT2PI  2.50662827463100050241576528481104525
+#define CS_SQRTPI_2 0.886226925452758013649083741670572591
+
+#if (defined(__STDC_VERSION__) && __STDC_VERSION__ >= 199901L) || (defined(_MSC_VER) && _MSC_VER >= 1800) || defined(__GNUC__) || defined(__clang__)
+#  define CS_HAVE_C99_MATH 1
+#else
+#  define CS_HAVE_C99_MATH 0
 #endif
 
 #define SWAP(a,b) tmp=(a);(a)=(b);(b)=tmp;
@@ -158,97 +175,179 @@ do_resample(double* original, I32 n, struct mt* rdgen, double* dest)
   }
 }
 
-/*
-void
-cs_sort(double arr[], I32 beg, I32 end)
+static double
+cs_erfc_impl(double x)
 {
-  double t;
-  if (end > beg + 1)
+#if CS_HAVE_C99_MATH
+  return erfc(x);
+#else
+  /* Fallback for pre-C99 compilers */
+  if (x < 0.0)
+    return 2.0 - cs_erfc_impl(-x);
+  if (x > 27.0)
+    return 0.0;
   {
-    double piv = arr[beg];
-    I32 l = beg + 1, r = end;
-    while (l < r)
-    {
-      if (arr[l] <= piv)
-        l++;
-      else {
-        t = arr[l];
-        arr[l] = arr[--r];
-        arr[r] = t;
-      }
-    }
-    t = arr[--l];
-    arr[l] = arr[beg];
-    arr[beg] = t;
-    cs_sort(arr, beg, l);
-    cs_sort(arr, r, end);
+    /* Abramowitz & Stegun 7.1.26 */
+    const double t = 1.0 / (1.0 + 0.3275911 * x);
+    const double poly = t * (0.254829592
+      + t * (-0.284496736
+      + t * (1.421413741
+      + t * (-1.453152027
+      + t * 1.061405429))));
+    return poly * exp(-x * x);
   }
+#endif
 }
-*/
-
-/*
-double
-cs_median(double* sample, I32 n)
-{
-  cs_sort(sample, 0, n);
-  if (n & 1) {
-    return sample[n/2];
-  }
-  else {
-    return 0.5*(sample[n/2-1]+sample[n/2]);
-  }
-}
-*/
-
 
 double
 cs_approx_erf(double x)
 {
-  /*
-   * const double a = ( 8./(3.*M_PI) )
-   *                * (M_PI - 3.) / (4. - M_PI);
-   */
-  const double a = 0.147; /* better than the ~0.140 above */
-  const double xsq = x*x;
-  return
-    (x < 0 ? -1. : 1.)
-    * sqrt(
-      1. - exp(
-        -xsq * (4./M_PI + a*xsq) / (1. + a*xsq)
-      )
-    );
+#if CS_HAVE_C99_MATH
+  return erf(x);
+#else
+  if (fabs(x) < 1e-4) {
+    const double x2 = x * x;
+    return (2.0 / sqrt(M_PI)) * x * (1.0 - x2 / 3.0 + x2 * x2 / 10.0);
+  }
+  return (x < 0.0) ? -(1.0 - cs_erfc_impl(-x)) : (1.0 - cs_erfc_impl(x));
+#endif
 }
 
+double
+cs_norm_cdf(double z)
+{
+  return 0.5 * cs_erfc_impl(-z / M_SQRT2);
+}
+
+double
+cs_norm_ppf(double p)
+{
+  static const double a1 = -3.969683028665376e+01;
+  static const double a2 =  2.209460984245205e+02;
+  static const double a3 = -2.759285104469687e+02;
+  static const double a4 =  1.383577518672690e+02;
+  static const double a5 = -3.066479806614716e+01;
+  static const double a6 =  2.506628277459239e+00;
+
+  static const double b1 = -5.447609879822406e+01;
+  static const double b2 =  1.615858368580409e+02;
+  static const double b3 = -1.556989798598866e+02;
+  static const double b4 =  6.680131188771972e+01;
+  static const double b5 = -1.328068155288572e+01;
+
+  static const double c1 = -7.784894002430293e-03;
+  static const double c2 = -3.223964580411365e-01;
+  static const double c3 = -2.400758277161838e+00;
+  static const double c4 = -2.549732539343734e+00;
+  static const double c5 =  4.374664141464968e+00;
+  static const double c6 =  2.938163982698783e+00;
+
+  static const double d1 =  7.784695709041462e-03;
+  static const double d2 =  3.224671290700398e-01;
+  static const double d3 =  2.445134137142996e+00;
+  static const double d4 =  3.754408661907416e+00;
+
+  const double p_low  = 0.02425;
+  const double p_high = 1.0 - p_low;
+  double q, r, z, e, u;
+
+  if (CS_ISNAN(p))
+    return p;
+  if (p < 0.0 || p > 1.0)
+    return log(-1.0); /* NaN */
+  if (p == 0.0)
+    return log(0.0);  /* -Inf */
+  if (p == 1.0)
+    return -log(0.0); /* +Inf */
+
+  if (p < p_low) {
+    q = sqrt(-2.0 * log(p));
+    z = (((((c1 * q + c2) * q + c3) * q + c4) * q + c5) * q + c6)
+      / ((((d1 * q + d2) * q + d3) * q + d4) * q + 1.0);
+  }
+  else if (p <= p_high) {
+    q = p - 0.5;
+    r = q * q;
+    z = (((((a1 * r + a2) * r + a3) * r + a4) * r + a5) * r + a6) * q
+      / (((((b1 * r + b2) * r + b3) * r + b4) * r + b5) * r + 1.0);
+  }
+  else {
+    q = sqrt(-2.0 * log(1.0 - p));
+    z = -(((((c1 * q + c2) * q + c3) * q + c4) * q + c5) * q + c6)
+       / ((((d1 * q + d2) * q + d3) * q + d4) * q + 1.0);
+  }
+
+  /* One Halley refinement step for full IEEE-754 double precision */
+  if (p < 0.25)
+    e = 0.5 * cs_erfc_impl(-z / M_SQRT2) - p;
+  else if (p > 0.75)
+    e = (1.0 - p) - 0.5 * cs_erfc_impl(z / M_SQRT2);
+  else
+    e = 0.5 * cs_approx_erf(z / M_SQRT2) - (p - 0.5);
+
+  u = e * CS_SQRT2PI * exp(0.5 * z * z);
+  if (CS_ISFINITE(u)) {
+    double denom = 1.0 + 0.5 * z * u;
+    if (denom != 0.0)
+      z -= u / denom;
+  }
+
+  return z;
+}
 
 double
 cs_approx_erf_inv(double x)
 {
-  const double a = 0.147; /* better than the ~0.140 above */
-  const double b = log(1. - x*x);
-  return
-    (x < 0 ? -1. : 1.)
-    * sqrt(
-      (-2./(M_PI * a))
-      - b/2.
-      + sqrt(
-        pow( 2./(M_PI*a) + b/2., 2. )
-        - b/a
-      )
-    );
-}
+  double z;
 
+  if (CS_ISNAN(x))
+    return x;
+  if (x <= -1.0 || x >= 1.0) {
+    if (x == 1.0)
+      return -log(0.0);
+    if (x == -1.0)
+      return log(0.0);
+    return log(-1.0);
+  }
+  if (x == 0.0)
+    return 0.0;
+
+  if (x > 0.0)
+    z = -cs_norm_ppf(0.5 * (1.0 - x)) / M_SQRT2;
+  else
+    z = cs_norm_ppf(0.5 * (1.0 + x)) / M_SQRT2;
+
+  /* Halley step directly on erf(z) - x avoids 1 - x cancellation near 0 */
+  if (fabs(x) < 0.5) {
+    double e = cs_approx_erf(z) - x;
+    double u = e * CS_SQRTPI_2 * exp(z * z);
+    if (CS_ISFINITE(u)) {
+      double denom = 1.0 + z * u;
+      if (denom != 0.0)
+        z -= u / denom;
+    }
+  }
+
+  return z;
+}
 
 double
 cs_alpha_to_nsigma(double alpha)
 {
-  return sqrt(2.) * cs_approx_erf_inv(1.-alpha);
+  if (CS_ISNAN(alpha))
+    return alpha;
+  if (alpha > 0.0 && alpha < 2.0)
+    return -cs_norm_ppf(0.5 * alpha);
+  if (alpha == 0.0)
+    return -log(0.0);
+  if (alpha == 2.0)
+    return log(0.0);
+  return log(-1.0);
 }
-
-
 
 double
 cs_nsigma_to_alpha(double nsigma)
 {
-  return 1.-cs_approx_erf(nsigma/sqrt(2.));
+  return cs_erfc_impl(nsigma / M_SQRT2);
 }
 

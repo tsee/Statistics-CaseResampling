@@ -143,6 +143,28 @@ sub is_close {
   ok($all_ok, "unbiased resampling counts on n=7 within expected range (@counts)");
 }
 
+# 5. High-precision erf, erfinv, nsigma_to_alpha, alpha_to_nsigma
+{
+  is_close(approx_erf(0.5), 0.5204998778130465, 1e-13, 'approx_erf(0.5)');
+  is_close(approx_erf(1e-8), 1.1283791670955126e-8, 1e-12, 'approx_erf(1e-8) avoids cancellation');
+  is_close(approx_erf_inv(approx_erf(1e-8)), 1e-8, 1e-12, 'approx_erf_inv roundtrip near 0');
+  is_close(approx_erf_inv(0.9999), 2.7510639057120566, 1e-12, 'approx_erf_inv(0.9999)');
+
+  # Normal tail accuracy at 1..10 sigma
+  is_close(nsigma_to_alpha(1.959963984540054), 0.05, 1e-12, 'nsigma_to_alpha(1.96) == 0.05');
+  is_close(nsigma_to_alpha(3.0), 0.0026997960632601866, 1e-12, 'nsigma_to_alpha(3)');
+  is_close(nsigma_to_alpha(5.0), 5.733031437583865e-7, 1e-12, 'nsigma_to_alpha(5)');
+  is_close(nsigma_to_alpha(8.0), 1.2441921148543547e-15, 1e-11, 'nsigma_to_alpha(8)');
+  cmp_ok(nsigma_to_alpha(10.0), '>', 0, 'nsigma_to_alpha(10) does not underflow to 0');
+  is_close(nsigma_to_alpha(10.0), 1.523970604832105e-23, 1e-11, 'nsigma_to_alpha(10)');
+
+  # Inverse tail accuracy including extreme alpha
+  is_close(alpha_to_nsigma(0.05), 1.959963984540054, 1e-12, 'alpha_to_nsigma(0.05)');
+  is_close(alpha_to_nsigma(1e-12), 7.1305068481713256, 1e-12, 'alpha_to_nsigma(1e-12)');
+  is_close(alpha_to_nsigma(1e-50), 14.979477571624336, 1e-12, 'alpha_to_nsigma(1e-50)');
+  is_close(nsigma_to_alpha(alpha_to_nsigma(1e-20)), 1e-20, 1e-11, 'roundtrip at alpha=1e-20');
+}
+
 # 6. Deterministic NaN propagation and NaN domain validation
 {
   my @perms = (

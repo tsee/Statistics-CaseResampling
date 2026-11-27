@@ -20,6 +20,9 @@ Revision history for Perl extension Statistics::CaseResampling.
     single-pass summation (avoiding overflow/underflow) and allow optional
     1-argument calling form sample_standard_deviation(\@sample) and
     population_standard_deviation(\@sample).
+  - Replace low-precision erf/erfinv approximations with C99 erf()/erfc()
+    and Acklam + Halley normal quantile refinement for full double
+    precision across extreme tails.
 
 0.18  Sun Oct 11 10:00:00 2026
   - Fix wild stack pointer deallocation (SIGABRT free() invalid pointer)
