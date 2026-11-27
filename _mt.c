@@ -158,8 +158,8 @@ int mt_os_entropy(uint32_t *out, int nwords)
 #endif
 }
 
-/* Returns a pseudorandom number which is uniformly distributed in [0,1) */
-double mt_genrand(struct mt *self)
+/* Returns a uniformly distributed 32-bit pseudorandom integer */
+uint32_t mt_genrand_int32(struct mt *self)
 {
     int kk;
     uint32_t y;
@@ -182,12 +182,39 @@ double mt_genrand(struct mt *self)
 
         self->mti = 0;
     }
-  
+
     y  = self->mt[self->mti++];
     y ^= y >> 11;
     y ^= y <<  7 & 0x9d2c5680;
     y ^= y << 15 & 0xefc60000;
     y ^= y >> 18;
 
-    return y*(1.0/4294967296.0);
+    return y;
+}
+
+/* Returns an unbiased pseudorandom integer in [0, range) using Lemire's method */
+uint32_t mt_genrand_bounded(struct mt *self, uint32_t range)
+{
+    uint32_t x, l;
+    cs_u64 m;
+    if (range <= 1)
+        return 0;
+    x = mt_genrand_int32(self);
+    m = (cs_u64)x * (cs_u64)range;
+    l = (uint32_t)m;
+    if (l < range) {
+        uint32_t t = (uint32_t)(0u - range) % range;
+        while (l < t) {
+            x = mt_genrand_int32(self);
+            m = (cs_u64)x * (cs_u64)range;
+            l = (uint32_t)m;
+        }
+    }
+    return (uint32_t)(m >> 32);
+}
+
+/* Returns a pseudorandom number which is uniformly distributed in [0,1) */
+double mt_genrand(struct mt *self)
+{
+    return mt_genrand_int32(self) * (1.0 / 4294967296.0);
 }

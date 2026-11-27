@@ -108,11 +108,11 @@ cs_mean(double* sample, I32 n)
 void
 do_resample(double* original, I32 n, struct mt* rdgen, double* dest)
 {
-  I32 rndElem;
   I32 i;
+  if (n <= 0)
+    return;
   for (i = 0; i < n; ++i) {
-    rndElem = (I32) (mt_genrand(rdgen) * n);
-    dest[i] = original[rndElem];
+    dest[i] = original[mt_genrand_bounded(rdgen, (uint32_t)n)];
   }
 }
 

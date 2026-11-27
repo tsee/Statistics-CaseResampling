@@ -8,6 +8,8 @@ Revision history for Perl extension Statistics::CaseResampling.
     as well as ithreads CLONE.
   - Use SvUV() in RdGen::setup_array() so full unsigned 32-bit seed words
     are preserved on 32-bit-IV Perls.
+  - Eliminate modulo/scaling index bias in do_resample() via Lemire's
+    unbiased bounded 32-bit integer sampling.
 
 0.18  Sun Oct 11 10:00:00 2026
   - Fix wild stack pointer deallocation (SIGABRT free() invalid pointer)

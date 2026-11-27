@@ -125,4 +125,22 @@ sub is_close {
   }
 }
 
+# 4. Unbiased resampling uniformity on non-power-of-2 size (n = 7)
+{
+  local $Statistics::CaseResampling::Rnd
+    = Statistics::CaseResampling::RdGen::setup(42);
+  my @counts = (0) x 7;
+  my $sample = [0..6];
+  for (1..7000) {
+    my $r = resample($sample);
+    $counts[$_]++ for @$r;
+  }
+  # Expected = 7000 per bucket, SD = sqrt(49000 * 1/7 * 6/7) ~= 77.46
+  my $all_ok = 1;
+  for my $c (@counts) {
+    $all_ok = 0 if $c < 6500 || $c > 7500;
+  }
+  ok($all_ok, "unbiased resampling counts on n=7 within expected range (@counts)");
+}
+
 done_testing();
