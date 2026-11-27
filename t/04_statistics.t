@@ -240,6 +240,10 @@ sub is_close {
   # Compensated mean avoids catastrophic cancellation
   my @cancel = (1e16, (1) x 1000, -1e16);
   is_close(mean(\@cancel), 1000 / 1002, 1e-12, 'Neumaier compensated mean avoids cancellation');
+  my @cancel_big = (1e20, (1) x 1000, -1e20);
+  is_close(mean(\@cancel_big), 1000 / 1002, 1e-12, 'Neumaier compensated mean avoids cancellation above 64-bit significand');
+  my (undef, $m_bca, undef) = mean_bca_confidence_limits(\@cancel, 0.95, 20);
+  is_close($m_bca, 1000 / 1002, 1e-12, 'cs_mean avoids cancellation in mean_bca_confidence_limits');
 
   # Overflow-safe mean for huge finite values
   is_close(mean([1e308, 1e308]), 1e308, 1e-14, 'mean([1e308, 1e308]) does not overflow to Inf');

@@ -8,8 +8,21 @@
 #include "perl.h"
 
 #include "mt.h"
+#include <float.h>
 
 #define SWAP(a,b) tmp=(a);(a)=(b);(b)=tmp;
+
+/*
+ * On x87 / extended-precision platforms (FLT_EVAL_METHOD != 0),
+ * force the Neumaier running sum `t = sum + x` to round to binary64
+ * before computing the compensation term so spill-time rounding is
+ * never lost.
+ */
+#if (defined(FLT_EVAL_METHOD) && FLT_EVAL_METHOD != 0) || defined(__i386__) || defined(_M_IX86)
+#  define CS_NEUMAIER_VOLATILE volatile
+#else
+#  define CS_NEUMAIER_VOLATILE
+#endif
 
 #define CS_ISNAN(x) ((x) != (x))
 #define CS_ISFINITE(x) (!CS_ISNAN(x) && !CS_ISNAN((x) - (x)))

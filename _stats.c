@@ -209,10 +209,12 @@ cs_mean(double* sample, I32 n)
 
   for (i = 0; i < n; ++i) {
     double x = sample[i];
+    CS_NEUMAIER_VOLATILE double t_store;
     double t;
     if (!CS_ISFINITE(x))
       has_nonfinite = 1;
-    t = sum + x;
+    t_store = sum + x;
+    t = t_store;
     if (CS_ISFINITE(t)) {
       if (fabs(sum) >= fabs(x))
         c += (sum - t) + x;

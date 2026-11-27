@@ -4,6 +4,12 @@ Revision history for Perl extension Statistics::CaseResampling.
   - Remove duplicate Perl definition of Statistics::CaseResampling::RdGen::CLONE_SKIP
     from CaseResampling.pm (already provided by XS in RdGen.xs.inc), fixing the
     "Subroutine ... redefined" warning under perl -w (GH #3).
+  - Fix Neumaier compensated summation in cs_mean() / mean() on 32-bit x86
+    (x87 extended precision, FLT_EVAL_METHOD != 0) by rounding the running sum
+    to double before computing the compensation term.
+  - Preserve $Config{ccflags} (e.g. -D_FILE_OFFSET_BITS=64) when enabling strict
+    warning flags in .github/workflows/ci.yml (fixes 32-bit CI binary handshake
+    mismatch).
 
 1.00  Fri Nov 27 11:45:00 2026
   - [BREAKING] Fix two-sided alpha/2 tail probabilities and Type 7 quantile

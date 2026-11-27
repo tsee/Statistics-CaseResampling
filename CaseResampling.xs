@@ -74,6 +74,7 @@ cs_mean_av(pTHX_ AV* sample)
 
   for (i = 0; i < n; ++i) {
     double x, t;
+    CS_NEUMAIER_VOLATILE double t_store;
     int ok;
     if (NULL == (elem = av_fetch(sample, i, 0))) {
       croak("Could not fetch element from array");
@@ -85,7 +86,8 @@ cs_mean_av(pTHX_ AV* sample)
       croak("Non-numeric value in sample");
     if (!CS_ISFINITE(x))
       has_nonfinite = 1;
-    t = sum + x;
+    t_store = sum + x;
+    t = t_store;
     if (CS_ISFINITE(t)) {
       if (fabs(sum) >= fabs(x))
         c += (sum - t) + x;

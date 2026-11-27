@@ -41,7 +41,7 @@ jobs:
           STRICT_WARNINGS: ${{ matrix.strict_warnings }}
         run: |
           perl Makefile.PL
-          perl -MConfig -e 'my @cmd = ($Config{make}); push @cmd, q{CCFLAGS=-Wall -Wextra -Werror -Wno-unused-parameter -O2 -g} if $ENV{STRICT_WARNINGS}; system(@cmd) == 0 or exit 1'
+          perl -MConfig -e 'my @cmd = ($Config{make}); push @cmd, "CCFLAGS=$Config{ccflags} -Wall -Wextra -Werror -Wno-unused-parameter", "OPTIMIZE=-O2 -g" if $ENV{STRICT_WARNINGS}; system(@cmd) == 0 or exit 1'
 
       - name: Run tests
         run: prove -b -v t/
@@ -59,4 +59,12 @@ jobs:
       - name: Configure, build, and test (32-bit)
         run: |
           docker run --rm -v "${{ github.workspace }}:/work" -w /work i386/perl:5.38 \
-            bash -e -c 'perl Makefile.PL && make CCFLAGS="-Wall -Wextra -Werror -Wno-unused-parameter -O2 -g" && prove -b -v t/'
+            perl -MConfig -e '
+              for my $cmd (
+                [$^X, "Makefile.PL"],
+                [$Config{make}, "CCFLAGS=$Config{ccflags} -Wall -Wextra -Werror -Wno-unused-parameter", "OPTIMIZE=-O2 -g"],
+                ["prove", "-b", "-v", "t/"],
+              ) {
+                system(@$cmd) == 0 or exit 1;
+              }
+            '
