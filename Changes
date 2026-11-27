@@ -1,6 +1,6 @@
 Revision history for Perl extension Statistics::CaseResampling.
 
-0.19  (unreleased)
+0.19  Fri Nov 27 10:15:00 2026
   - Fix default PRNG seeding (previous setup(rand()) truncated to seed 0)
     by seeding from native OS entropy (BCryptGenRandom/RtlGenRandom on
     Windows, /dev/urandom on Unix) with a 32-bit-safe fallback that
@@ -32,6 +32,7 @@ Revision history for Perl extension Statistics::CaseResampling.
       * median_percentile_confidence_limits()
       * median_exact_confidence_limits() (exact Binomial(n, 0.5) interval)
   - Add comprehensive statistical correctness test suite in t/04_statistics.t.
+  - Fix POD documentation inaccuracies and add statistical caveats.
 
 0.18  Sun Oct 11 10:00:00 2026
   - Fix wild stack pointer deallocation (SIGABRT free() invalid pointer)

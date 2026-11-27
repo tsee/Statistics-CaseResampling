@@ -13,4 +13,5 @@ stats.h
 t/01all.t
 t/02stats.t
 t/03_security.t
+t/04_statistics.t
 typemap
