@@ -1,6 +1,6 @@
 use strict;
 use warnings;
-use Test::More tests => 57+8+8+6+4;
+use Test::More tests => 61+8+8+6+4;
 use Statistics::CaseResampling ':all';
 use List::Util ('min', 'max');
 
@@ -13,13 +13,15 @@ cmp_ok(approx_erf(100), '>', 0.95);
 is_approx(approx_erf_inv(approx_erf(0.4)), 0.4);
 is_approx(approx_erf_inv(approx_erf(0.2)), 0.2);
 is_approx(approx_erf_inv(approx_erf(0.6)), 0.6);
-eval {approx_erf_inv(0)};
-ok(!!$@);
+is_approx(approx_erf_inv(0), 0);
+is_approx(approx_erf_inv(-0.5), -approx_erf_inv(0.5));
 eval {approx_erf_inv(1)};
 ok(!!$@);
 eval {approx_erf_inv(-1)};
 ok(!!$@);
 eval {approx_erf_inv(100)};
+ok(!!$@);
+eval {approx_erf_inv(-2)};
 ok(!!$@);
 
 

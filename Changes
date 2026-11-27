@@ -10,6 +10,10 @@ Revision history for Perl extension Statistics::CaseResampling.
     first_quartile(), and third_quartile() (averaging the two middle
     elements for even N in median(), median_absolute_deviation(),
     resample_medians(), and median_simple_confidence_limits()).
+  - [BREAKING] Fix domain checks on normal/erf helpers:
+      * Widen approx_erf_inv() from (0, 1) to its true domain (-1, 1).
+      * Enforce alpha in (0, 1] in alpha_to_nsigma() and nsigma >= 0 in
+        nsigma_to_alpha(), rejecting out-of-range and NaN inputs.
 
 0.19  Fri Nov 27 10:15:00 2026
   - Fix default PRNG seeding (previous setup(rand()) truncated to seed 0)

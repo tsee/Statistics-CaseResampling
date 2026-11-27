@@ -768,8 +768,8 @@ double
 approx_erf_inv(x)
     double x
   CODE:
-    if (!(x > 0. && x < 1.))
-      croak("The inverse error function is defined in (0,1). %f is outside that range", x);
+    if (!(x > -1. && x < 1.))
+      croak("The inverse error function is defined in (-1, 1). %f is outside that range", x);
     RETVAL = cs_approx_erf_inv(x);
   OUTPUT: RETVAL
 
@@ -778,6 +778,8 @@ double
 alpha_to_nsigma(x)
     double x
   CODE:
+    if (!(x > 0. && x <= 1.))
+      croak("alpha must be in (0, 1]; got %f", x);
     RETVAL = cs_alpha_to_nsigma(x);
   OUTPUT: RETVAL
 
@@ -786,6 +788,8 @@ double
 nsigma_to_alpha(x)
     double x
   CODE:
+    if (!(x >= 0.))
+      croak("nsigma must be >= 0; got %f", x);
     RETVAL = cs_nsigma_to_alpha(x);
   OUTPUT: RETVAL
 

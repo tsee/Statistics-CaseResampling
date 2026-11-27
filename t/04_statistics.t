@@ -163,6 +163,21 @@ sub is_close {
   is_close(alpha_to_nsigma(1e-12), 7.1305068481713256, 1e-12, 'alpha_to_nsigma(1e-12)');
   is_close(alpha_to_nsigma(1e-50), 14.979477571624336, 1e-12, 'alpha_to_nsigma(1e-50)');
   is_close(nsigma_to_alpha(alpha_to_nsigma(1e-20)), 1e-20, 1e-11, 'roundtrip at alpha=1e-20');
+
+  # Domain checks & boundary symmetry
+  is_close(approx_erf_inv(0.0), 0.0, 1e-14, 'approx_erf_inv(0) == 0');
+  is_close(approx_erf_inv(-0.5), -approx_erf_inv(0.5), 1e-14, 'approx_erf_inv odd symmetry');
+  is_close(nsigma_to_alpha(0.0), 1.0, 1e-14, 'nsigma_to_alpha(0) == 1');
+  is_close(alpha_to_nsigma(1.0), 0.0, 1e-14, 'alpha_to_nsigma(1) == 0');
+
+  for my $bad_alpha (0, -0.1, 1.1, $nan) {
+    eval { alpha_to_nsigma($bad_alpha) };
+    ok($@, "alpha_to_nsigma rejects invalid alpha ($bad_alpha)");
+  }
+  for my $bad_nsigma (-0.1, $nan) {
+    eval { nsigma_to_alpha($bad_nsigma) };
+    ok($@, "nsigma_to_alpha rejects invalid nsigma ($bad_nsigma)");
+  }
 }
 
 # 6. Deterministic NaN propagation and NaN domain validation
