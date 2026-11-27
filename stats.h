@@ -82,4 +82,21 @@ void cs_median_exact_confidence_limits(
   double* lower_out, double* median_out, double* upper_out
 );
 
+/* Scaled single-pass sample/population standard deviation on a C array */
+double cs_stddev(const double* sample, I32 n, double mean, int is_sample);
+
+/* All-in-C BCa bootstrap confidence limits for the mean */
+void cs_mean_bca_confidence_limits(
+  double* sample, I32 n,
+  double confidence, I32 runs, struct mt* rnd,
+  double* lower_out, double* mean_out, double* upper_out
+);
+
+/* All-in-C studentized (bootstrap-t) confidence limits for the mean */
+void cs_mean_studentized_confidence_limits(
+  double* sample, I32 n,
+  double confidence, I32 runs, struct mt* rnd,
+  double* lower_out, double* mean_out, double* upper_out
+);
+
 #endif

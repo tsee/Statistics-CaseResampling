@@ -306,6 +306,39 @@ resample_medians(sample, runs)
 
 
 AV*
+resample_quantiles(sample, p, runs)
+    AV* sample
+    double p
+    I32 runs
+  PREINIT:
+    I32 nelem;
+    I32 i_run;
+    double* csample = NULL;
+    double* destsample = NULL;
+    struct mt* rnd;
+  CODE:
+    if (!(p >= 0. && p <= 1.))
+      croak("Quantile probability p must be in [0, 1]");
+    if (runs < 1 || runs > 100000000)
+      croak("Number of resample runs must be between 1 and 100000000");
+    rnd = get_rnd(aTHX);
+    avToCAry(aTHX_ sample, &csample, &nelem);
+    RETVAL = newAV();
+    if (nelem != 0) {
+      Newx(destsample, nelem, double);
+      av_extend(RETVAL, runs-1);
+      for (i_run = 0; i_run < runs; ++i_run) {
+        do_resample(csample, nelem, rnd, destsample);
+        av_store(RETVAL, i_run, newSVnv(cs_quantile(destsample, nelem, p)));
+      }
+      Safefree(destsample);
+    }
+    Safefree(csample);
+    sv_2mortal((SV*)RETVAL);
+  OUTPUT: RETVAL
+
+
+AV*
 resample_means(sample, runs)
     AV* sample
     I32 runs
@@ -799,6 +832,139 @@ median_exact_confidence_limits(sample, confidence)
     EXTEND(SP, 3);
     mPUSHn(lower_ci);
     mPUSHn(median);
+    mPUSHn(upper_ci);
+
+
+void
+mean_percentile_confidence_limits(sample, confidence, ...)
+    AV* sample
+    double confidence
+  PREINIT:
+    I32 runs, nelem, i_run;
+    double *csample = NULL, *destsample = NULL, *means = NULL;
+    struct mt* rnd;
+    double mean_val = 0.;
+    double lower_ci = 0.;
+    double upper_ci = 0.;
+    double alpha;
+  INIT:
+    alpha = 1. - confidence;
+  PPCODE:
+    if (items == 2)
+      runs = 1000;
+    else if (items == 3) {
+      IV r = SvIV(ST(2));
+      if (r < 1 || r > 100000000)
+        croak("Number of resample runs must be between 1 and 100000000");
+      runs = (I32)r;
+    }
+    else {
+      croak("Usage: ($lower, $mean, $upper) = mean_percentile_confidence_limits(\\@sample, $confidence, [$nruns]);");
+    }
+    if (!(confidence > 0. && confidence < 1.)) {
+      croak("Confidence level has to be in (0, 1)");
+    }
+    rnd = get_rnd(aTHX);
+    avToCAry(aTHX_ sample, &csample, &nelem);
+    if (nelem == 0) {
+      Safefree(csample);
+      croak("Cannot compute confidence limits of empty sample");
+    }
+    mean_val = cs_mean(csample, nelem);
+    Newx(means, runs, double);
+    Newx(destsample, nelem, double);
+    for (i_run = 0; i_run < runs; ++i_run) {
+      do_resample(csample, nelem, rnd, destsample);
+      means[i_run] = cs_mean(destsample, nelem);
+    }
+    Safefree(destsample);
+    lower_ci = cs_quantile(means, runs, 0.5 * alpha);
+    upper_ci = cs_quantile(means, runs, 1. - 0.5 * alpha);
+    Safefree(means);
+    Safefree(csample);
+    EXTEND(SP, 3);
+    mPUSHn(lower_ci);
+    mPUSHn(mean_val);
+    mPUSHn(upper_ci);
+
+
+void
+mean_bca_confidence_limits(sample, confidence, ...)
+    AV* sample
+    double confidence
+  PREINIT:
+    I32 runs, nelem;
+    double *csample = NULL;
+    struct mt* rnd;
+    double mean_val = 0.;
+    double lower_ci = 0.;
+    double upper_ci = 0.;
+  PPCODE:
+    if (items == 2)
+      runs = 1000;
+    else if (items == 3) {
+      IV r = SvIV(ST(2));
+      if (r < 1 || r > 100000000)
+        croak("Number of resample runs must be between 1 and 100000000");
+      runs = (I32)r;
+    }
+    else {
+      croak("Usage: ($lower, $mean, $upper) = mean_bca_confidence_limits(\\@sample, $confidence, [$nruns]);");
+    }
+    if (!(confidence > 0. && confidence < 1.)) {
+      croak("Confidence level has to be in (0, 1)");
+    }
+    rnd = get_rnd(aTHX);
+    avToCAry(aTHX_ sample, &csample, &nelem);
+    if (nelem == 0) {
+      Safefree(csample);
+      croak("Cannot compute confidence limits of empty sample");
+    }
+    cs_mean_bca_confidence_limits(csample, nelem, confidence, runs, rnd, &lower_ci, &mean_val, &upper_ci);
+    Safefree(csample);
+    EXTEND(SP, 3);
+    mPUSHn(lower_ci);
+    mPUSHn(mean_val);
+    mPUSHn(upper_ci);
+
+
+void
+mean_studentized_confidence_limits(sample, confidence, ...)
+    AV* sample
+    double confidence
+  PREINIT:
+    I32 runs, nelem;
+    double *csample = NULL;
+    struct mt* rnd;
+    double mean_val = 0.;
+    double lower_ci = 0.;
+    double upper_ci = 0.;
+  PPCODE:
+    if (items == 2)
+      runs = 1000;
+    else if (items == 3) {
+      IV r = SvIV(ST(2));
+      if (r < 1 || r > 100000000)
+        croak("Number of resample runs must be between 1 and 100000000");
+      runs = (I32)r;
+    }
+    else {
+      croak("Usage: ($lower, $mean, $upper) = mean_studentized_confidence_limits(\\@sample, $confidence, [$nruns]);");
+    }
+    if (!(confidence > 0. && confidence < 1.)) {
+      croak("Confidence level has to be in (0, 1)");
+    }
+    rnd = get_rnd(aTHX);
+    avToCAry(aTHX_ sample, &csample, &nelem);
+    if (nelem < 2) {
+      Safefree(csample);
+      croak("Studentized bootstrap confidence limits require at least 2 data points");
+    }
+    cs_mean_studentized_confidence_limits(csample, nelem, confidence, runs, rnd, &lower_ci, &mean_val, &upper_ci);
+    Safefree(csample);
+    EXTEND(SP, 3);
+    mPUSHn(lower_ci);
+    mPUSHn(mean_val);
     mPUSHn(upper_ci);
 
 

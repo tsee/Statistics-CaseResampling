@@ -24,6 +24,8 @@ Revision history for Perl extension Statistics::CaseResampling.
   - Harden cs_select() with an introselect heapsort fallback to guarantee
     O(n log n) worst-case time on adversarial pivot sequences, and link
     explicitly against -lm in Makefile.PL.
+  - Add C-accelerated resample_quantiles(), mean_percentile_confidence_limits(),
+    mean_bca_confidence_limits(), and mean_studentized_confidence_limits().
 
 0.19  Fri Nov 27 10:15:00 2026
   - Fix default PRNG seeding (previous setup(rand()) truncated to seed 0)

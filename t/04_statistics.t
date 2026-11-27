@@ -469,4 +469,75 @@ sub is_close {
   is_close(quantile(\@sawtooth, 0.37), (sort { $a <=> $b } @sawtooth)[int(0.37*($n-1))] + (0.37*($n-1) - int(0.37*($n-1))) * ((sort { $a <=> $b } @sawtooth)[int(0.37*($n-1))+1] - (sort { $a <=> $b } @sawtooth)[int(0.37*($n-1))]), 1e-12, 'introselect quantile on sawtooth n=2000');
 }
 
+# 12. resample_quantiles and C-accelerated mean CI functions
+{
+  my $sample = [1, 2, 4, 7, 11, 16, 22, 29, 37, 46];
+  my $expected_mean = mean($sample);
+
+  # resample_quantiles
+  is_deeply(resample_quantiles([], 0.25, 10), [], 'resample_quantiles([]) returns []');
+  my $rq = resample_quantiles($sample, 0.25, 50);
+  is(scalar(@$rq), 50, 'resample_quantiles returns requested count');
+  ok(!grep({ $_ < 1 || $_ > 46 } @$rq), 'resample_quantiles values within sample range');
+
+  eval { resample_quantiles($sample, -0.1, 10) };
+  ok($@, 'resample_quantiles rejects p < 0');
+  eval { resample_quantiles($sample, 1.1, 10) };
+  ok($@, 'resample_quantiles rejects p > 1');
+  eval { resample_quantiles($sample, $nan, 10) };
+  ok($@, 'resample_quantiles rejects NaN p');
+  eval { resample_quantiles($sample, 0.5, 0) };
+  ok($@, 'resample_quantiles rejects runs = 0');
+
+  # Deterministic check comparing mean_percentile_confidence_limits to manual resample_means
+  {
+    local $Statistics::CaseResampling::Rnd = Statistics::CaseResampling::RdGen::setup(777);
+    my ($l_fast, $m_fast, $u_fast) = mean_percentile_confidence_limits($sample, 0.90, 500);
+    $Statistics::CaseResampling::Rnd = Statistics::CaseResampling::RdGen::setup(777);
+    my $means = resample_means($sample, 500);
+    my ($l_ref, $m_ref, $u_ref) = percentile_confidence_limits_from_samples(mean($sample), $means, 0.90);
+    is_close($l_fast, $l_ref, 1e-14, 'mean_percentile_confidence_limits lower matches manual');
+    is_close($m_fast, $m_ref, 1e-14, 'mean_percentile_confidence_limits mean matches manual');
+    is_close($u_fast, $u_ref, 1e-14, 'mean_percentile_confidence_limits upper matches manual');
+  }
+
+  for my $fn (\&mean_percentile_confidence_limits, \&mean_bca_confidence_limits, \&mean_studentized_confidence_limits) {
+    my ($l, $m, $u) = $fn->($sample, 0.95, 400);
+    is_close($m, $expected_mean, 1e-12, 'mean CI returns exact sample mean');
+    cmp_ok($l, '<=', $m, 'mean CI lower <= mean');
+    cmp_ok($m, '<=', $u, 'mean CI mean <= upper');
+    cmp_ok($l, '>=', 1, 'mean CI lower >= min');
+    cmp_ok($u, '<=', 46, 'mean CI upper <= max') unless $fn == \&mean_studentized_confidence_limits;
+
+    # Constant sample collapses interval to constant value
+    my ($lc, $mc, $uc) = $fn->([5, 5, 5, 5], 0.95, 50);
+    is($lc, 5, 'constant sample mean CI lower == 5');
+    is($mc, 5, 'constant sample mean CI mean == 5');
+    is($uc, 5, 'constant sample mean CI upper == 5');
+
+    # NaN propagation & error guards
+    my ($ln, $mn, $un) = $fn->([1, $nan, 3], 0.95, 20);
+    ok(is_nan($ln) && is_nan($mn) && is_nan($un), 'mean CI propagates NaN');
+    eval { $fn->([], 0.95) };
+    ok($@, 'mean CI rejects empty sample');
+    eval { $fn->($sample, $nan) };
+    ok($@, 'mean CI rejects NaN confidence');
+    eval { $fn->($sample, 0.95, 0) };
+    ok($@, 'mean CI rejects runs = 0');
+  }
+
+  # n = 1 edge cases
+  my ($lb1, $mb1, $ub1) = mean_bca_confidence_limits([9], 0.95, 20);
+  is($lb1, 9, 'mean_bca_confidence_limits n=1 lower == 9');
+  is($mb1, 9, 'mean_bca_confidence_limits n=1 mean == 9');
+  is($ub1, 9, 'mean_bca_confidence_limits n=1 upper == 9');
+
+  eval { mean_studentized_confidence_limits([9], 0.95, 20) };
+  ok($@, 'mean_studentized_confidence_limits requires n >= 2');
+
+  my ($ls2, $ms2, $us2) = mean_studentized_confidence_limits([1, 3], 0.90, 200);
+  is_close($ms2, 2.0, 1e-14, 'mean_studentized_confidence_limits works for n=2');
+  cmp_ok($ls2, '<=', $us2, 'mean_studentized_confidence_limits n=2 ordered');
+}
+
 done_testing();

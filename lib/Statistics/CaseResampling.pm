@@ -12,6 +12,7 @@ our @EXPORT_OK = qw(
   resample
   resample_medians
   resample_means
+  resample_quantiles
   select_kth
   quantile
   median
@@ -26,6 +27,9 @@ our @EXPORT_OK = qw(
   bca_confidence_limits_from_samples
   median_percentile_confidence_limits
   median_exact_confidence_limits
+  mean_percentile_confidence_limits
+  mean_bca_confidence_limits
+  mean_studentized_confidence_limits
   approx_erf
   approx_erf_inv
   nsigma_to_alpha

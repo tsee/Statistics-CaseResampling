@@ -615,3 +615,159 @@ cs_median_exact_confidence_limits(
   *upper_out = cs_select(sample, n, upper_idx);
 }
 
+double
+cs_stddev(const double* sample, I32 n, double mean, int is_sample)
+{
+  I32 i;
+  double scale = 0.;
+  double ssq = 1.;
+  int has_inf = 0;
+
+  if (n <= 0 || (is_sample && n < 2))
+    return 0.;
+  if (CS_ISNAN(mean))
+    return mean;
+  if (!CS_ISFINITE(mean))
+    has_inf = 1;
+
+  for (i = 0; i < n; ++i) {
+    double val = sample[i];
+    double d, ad;
+    if (CS_ISNAN(val))
+      return val;
+    d = val - mean;
+    if (CS_ISNAN(d))
+      return d;
+    if (!CS_ISFINITE(d)) {
+      has_inf = 1;
+      continue;
+    }
+    ad = fabs(d);
+    if (ad > 0.) {
+      if (scale < ad) {
+        double r = scale / ad;
+        ssq = 1. + ssq * r * r;
+        scale = ad;
+      }
+      else {
+        double r = ad / scale;
+        ssq += r * r;
+      }
+    }
+  }
+
+  if (has_inf)
+    return HUGE_VAL;
+  if (scale == 0.)
+    return 0.;
+  return scale * sqrt(ssq / (double)(is_sample ? n - 1 : n));
+}
+
+void
+cs_mean_bca_confidence_limits(
+  double* sample, I32 n,
+  double confidence, I32 runs, struct mt* rnd,
+  double* lower_out, double* mean_out, double* upper_out)
+{
+  double m;
+  double *boot = NULL, *jack = NULL, *dest = NULL;
+  I32 i;
+
+  m = cs_mean(sample, n);
+  *mean_out = m;
+  if (n <= 0 || CS_ISNAN(m)) {
+    *lower_out = m;
+    *upper_out = m;
+    return;
+  }
+
+  Newx(boot, runs, double);
+  Newx(jack, n, double);
+  Newx(dest, n, double);
+
+  for (i = 0; i < runs; ++i) {
+    do_resample(sample, n, rnd, dest);
+    boot[i] = cs_mean(dest, n);
+  }
+
+  if (n == 1) {
+    jack[0] = sample[0];
+  }
+  else {
+    double nm1 = (double)(n - 1);
+    for (i = 0; i < n; ++i) {
+      jack[i] = m + (m / nm1 - sample[i] / nm1);
+    }
+  }
+
+  cs_bca_confidence_limits(m, boot, runs, jack, n, confidence, lower_out, upper_out);
+
+  Safefree(dest);
+  Safefree(jack);
+  Safefree(boot);
+}
+
+void
+cs_mean_studentized_confidence_limits(
+  double* sample, I32 n,
+  double confidence, I32 runs, struct mt* rnd,
+  double* lower_out, double* mean_out, double* upper_out)
+{
+  double m, se, alpha, t_lo, t_hi;
+  double *tvals = NULL, *dest = NULL;
+  I32 i;
+
+  m = cs_mean(sample, n);
+  *mean_out = m;
+  if (n < 2 || CS_ISNAN(m)) {
+    *lower_out = m;
+    *upper_out = m;
+    return;
+  }
+
+  se = cs_stddev(sample, n, m, 1) / sqrt((double)n);
+  if (CS_ISNAN(se)) {
+    *lower_out = se;
+    *upper_out = se;
+    return;
+  }
+  if (se == 0.0) {
+    *lower_out = m;
+    *upper_out = m;
+    return;
+  }
+  if (!CS_ISFINITE(se)) {
+    *lower_out = -HUGE_VAL;
+    *upper_out = HUGE_VAL;
+    return;
+  }
+
+  Newx(tvals, runs, double);
+  Newx(dest, n, double);
+
+  for (i = 0; i < runs; ++i) {
+    double bm, bse;
+    do_resample(sample, n, rnd, dest);
+    bm = cs_mean(dest, n);
+    bse = cs_stddev(dest, n, bm, 1) / sqrt((double)n);
+    if (CS_ISNAN(bm) || CS_ISNAN(bse))
+      tvals[i] = log(-1.0);
+    else if (bse > 0.0)
+      tvals[i] = (bm - m) / bse;
+    else if (bm == m)
+      tvals[i] = 0.0;
+    else
+      tvals[i] = (bm > m) ? HUGE_VAL : -HUGE_VAL;
+  }
+
+  alpha = 1.0 - confidence;
+  t_hi = cs_quantile(tvals, runs, 1.0 - 0.5 * alpha);
+  t_lo = cs_quantile(tvals, runs, 0.5 * alpha);
+
+  *lower_out = m - t_hi * se;
+  *upper_out = m - t_lo * se;
+
+  Safefree(dest);
+  Safefree(tvals);
+}
+
