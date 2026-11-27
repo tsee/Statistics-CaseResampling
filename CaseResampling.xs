@@ -397,7 +397,7 @@ median_simple_confidence_limits(sample, confidence, ...)
     else {
       croak("Usage: ($lower, $median, $upper) = median_confidence_limits(\\@sample, $confidence, [$nruns]);");
     }
-    if (confidence <= 0. || confidence >= 1.) {
+    if (!(confidence > 0. && confidence < 1.)) {
       croak("Confidence level has to be in (0, 1)");
     }
     rnd = get_rnd(aTHX);
@@ -447,7 +447,7 @@ simple_confidence_limits_from_samples(statistic, statistics, confidence)
   INIT:
     alpha = 1.-confidence;
   PPCODE:
-    if (confidence <= 0. || confidence >= 1.) {
+    if (!(confidence > 0. && confidence < 1.)) {
       croak("Confidence level has to be in (0, 1)");
     }
     avToCAry(aTHX_ statistics, &cstatistics, &nelem);
@@ -483,7 +483,7 @@ double
 approx_erf_inv(x)
     double x
   CODE:
-    if (x <= 0. || x >= 1.)
+    if (!(x > 0. && x < 1.))
       croak("The inverse error function is defined in (0,1). %f is outside that range", x);
     RETVAL = cs_approx_erf_inv(x);
   OUTPUT: RETVAL

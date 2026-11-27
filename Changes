@@ -10,6 +10,11 @@ Revision history for Perl extension Statistics::CaseResampling.
     are preserved on 32-bit-IV Perls.
   - Eliminate modulo/scaling index bias in do_resample() via Lemire's
     unbiased bounded 32-bit integer sampling.
+  - Propagate NaN deterministically across all input permutations in
+    cs_select() and derived order statistics, and reject NaN in
+    confidence level and approx_erf_inv() domain guards.
+  - Prevent signed 32-bit multiplication overflow in third_quartile() on
+    very large samples.
 
 0.18  Sun Oct 11 10:00:00 2026
   - Fix wild stack pointer deallocation (SIGABRT free() invalid pointer)

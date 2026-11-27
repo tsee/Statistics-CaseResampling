@@ -11,6 +11,9 @@
 
 #define SWAP(a,b) tmp=(a);(a)=(b);(b)=tmp;
 
+#define CS_ISNAN(x) ((x) != (x))
+#define CS_ISFINITE(x) (!CS_ISNAN(x) && !CS_ISNAN((x) - (x)))
+
 /* O(n) selection algorithm selecting the kth value from the sample of size n */
 double cs_select(double* sample, I32 n, U32 k);
 

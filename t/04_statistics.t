@@ -143,4 +143,32 @@ sub is_close {
   ok($all_ok, "unbiased resampling counts on n=7 within expected range (@counts)");
 }
 
+# 6. Deterministic NaN propagation and NaN domain validation
+{
+  my @perms = (
+    [$nan, 1, 2, 3, 4],
+    [1, $nan, 2, 3, 4],
+    [1, 2, $nan, 3, 4],
+    [1, 2, 3, $nan, 4],
+    [1, 2, 3, 4, $nan],
+    [4, 3, 2, 1, $nan],
+  );
+  my $nan_ok = 1;
+  for my $p (@perms) {
+    $nan_ok = 0 unless is_nan(median($p));
+    $nan_ok = 0 unless is_nan(first_quartile($p));
+    $nan_ok = 0 unless is_nan(third_quartile($p));
+    $nan_ok = 0 unless is_nan(select_kth($p, 3));
+    $nan_ok = 0 unless is_nan(median_absolute_deviation($p));
+  }
+  ok($nan_ok, 'NaN propagates deterministically across all input permutations');
+
+  eval { approx_erf_inv($nan) };
+  ok($@, 'approx_erf_inv rejects NaN');
+  eval { median_simple_confidence_limits([1..5], $nan) };
+  ok($@, 'median_simple_confidence_limits rejects NaN confidence');
+  eval { simple_confidence_limits_from_samples(3, [1..5], $nan) };
+  ok($@, 'simple_confidence_limits_from_samples rejects NaN confidence');
+}
+
 done_testing();

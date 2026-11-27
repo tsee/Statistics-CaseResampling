@@ -17,6 +17,12 @@ cs_select(double* sample, I32 n, U32 k) {
   if (k >= (U32)n)
     k = (U32)(n - 1);
 
+  /* Propagate NaN deterministically regardless of element permutation */
+  for (i = 0; i < (U32)n; ++i) {
+    if (CS_ISNAN(sample[i]))
+      return sample[i];
+  }
+
   l = 0;
   ir = n-1;
   while(1) {
@@ -88,7 +94,7 @@ cs_third_quartile(double* sample, I32 n)
   U32 k;
   if (n <= 0)
     return 0.;
-  k = (U32)(n * 3 / 4);
+  k = (U32)(((cs_u64)(U32)n * 3) / 4);
   if (k >= (U32)n)
     k = (U32)(n - 1);
   return cs_select(sample, n, k);
