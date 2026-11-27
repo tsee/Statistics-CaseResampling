@@ -451,4 +451,22 @@ sub is_close {
   ok($@, 'median_percentile_confidence_limits rejects runs = 0');
 }
 
+# 11. Adversarial selection patterns (introselect worst-case hardening)
+{
+  my $n = 2000;
+  my @sorted    = (1..$n);
+  my @reversed  = reverse @sorted;
+  my @all_equal = (42) x $n;
+  my @organpipe = (1..1000, reverse 1..1000);
+  my @sawtooth  = map { ($_ % 2 == 0) ? $_ / 2 : $n - $_ } (0..$n-1);
+
+  is_close(median(\@sorted), 1000.5, 1e-14, 'introselect median on sorted n=2000');
+  is_close(median(\@reversed), 1000.5, 1e-14, 'introselect median on reversed n=2000');
+  is_close(median(\@all_equal), 42.0, 1e-14, 'introselect median on all-equal n=2000');
+  is_close(median(\@organpipe), 500.5, 1e-14, 'introselect median on organ-pipe n=2000');
+  is(select_kth(\@organpipe, 1), 1, 'introselect min on organ-pipe n=2000');
+  is(select_kth(\@organpipe, $n), 1000, 'introselect max on organ-pipe n=2000');
+  is_close(quantile(\@sawtooth, 0.37), (sort { $a <=> $b } @sawtooth)[int(0.37*($n-1))] + (0.37*($n-1) - int(0.37*($n-1))) * ((sort { $a <=> $b } @sawtooth)[int(0.37*($n-1))+1] - (sort { $a <=> $b } @sawtooth)[int(0.37*($n-1))]), 1e-12, 'introselect quantile on sawtooth n=2000');
+}
+
 done_testing();

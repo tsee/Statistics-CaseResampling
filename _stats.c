@@ -24,10 +24,48 @@
 
 #define SWAP(a,b) tmp=(a);(a)=(b);(b)=tmp;
 
+static void
+cs_heapsort(double* arr, U32 n)
+{
+  U32 start, end;
+  double tmp;
+  if (n <= 1)
+    return;
+  for (start = n / 2; start > 0; ) {
+    U32 root;
+    start--;
+    root = start;
+    while (2 * root + 1 < n) {
+      U32 child = 2 * root + 1;
+      if (child + 1 < n && arr[child] < arr[child + 1])
+        child++;
+      if (arr[root] >= arr[child])
+        break;
+      SWAP(arr[root], arr[child]);
+      root = child;
+    }
+  }
+  for (end = n - 1; end > 0; end--) {
+    U32 root = 0;
+    SWAP(arr[0], arr[end]);
+    while (2 * root + 1 < end) {
+      U32 child = 2 * root + 1;
+      if (child + 1 < end && arr[child] < arr[child + 1])
+        child++;
+      if (arr[root] >= arr[child])
+        break;
+      SWAP(arr[root], arr[child]);
+      root = child;
+    }
+  }
+}
+
 double
 cs_select(double* sample, I32 n, U32 k) {
   U32 i, ir, j, l, mid;
   double a, tmp;
+  cs_u64 work = 0;
+  cs_u64 limit;
 
   if (n <= 0)
     return 0.;
@@ -40,6 +78,7 @@ cs_select(double* sample, I32 n, U32 k) {
       return sample[i];
   }
 
+  limit = (cs_u64)(U32)n * 6;
   l = 0;
   ir = n-1;
   while(1) {
@@ -50,6 +89,11 @@ cs_select(double* sample, I32 n, U32 k) {
       return sample[k];
     }
     else {
+      work += (cs_u64)(ir - l + 1);
+      if (work > limit) {
+        cs_heapsort(sample + l, ir - l + 1);
+        return sample[k];
+      }
       mid = (l+ir) >> 1; 
       SWAP(sample[mid], sample[l+1]);
       if (sample[l] > sample[ir]) {
