@@ -9,6 +9,7 @@
 \B\.cvsignore$
 \B\.gitignore$
 \B\.git
+^\.github/
 
 # Avoid Makemaker generated and utility files.
 \bMakefile$

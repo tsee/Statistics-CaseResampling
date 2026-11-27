@@ -125,6 +125,11 @@ FUNCTIONS
     Returns a reference to an array containing the means of "NMEANS"
     resamples of the original input sample.
 
+  resample_quantiles(ARRAYREF, P, NQUANTILES)
+    Returns a reference to an array containing the Type 7 sample quantile at
+    probability *P* in "[0, 1]" of "NQUANTILES" resamples of the original
+    input sample.
+
   percentile_confidence_limits_from_samples(STATISTIC, STATISTIC_SAMPLES, CONFIDENCE)
     Calculates two-sided percentile bootstrap confidence limits at level
     *CONFIDENCE* (in "(0, 1)") using linear quantile interpolation at
@@ -166,11 +171,30 @@ FUNCTIONS
     BCa intervals correct for both median bias and skewness (via the
     acceleration constant) and are transformation-respecting.
 
+  mean_percentile_confidence_limits(SAMPLE, CONFIDENCE, [NSAMPLES])
+    All-in-C two-sided percentile bootstrap confidence limits for the
+    arithmetic mean of *SAMPLE* at level *CONFIDENCE* in "(0, 1)".
+    *NSAMPLES* defaults to 1000 (use 5000 or more for stable 95%+ limits).
+    Returns "($lower_cl, $mean, $upper_cl)".
+
+  mean_bca_confidence_limits(SAMPLE, CONFIDENCE, [NSAMPLES])
+    All-in-C two-sided bias-corrected and accelerated (BCa) bootstrap
+    confidence limits for the arithmetic mean of *SAMPLE*, computing the
+    leave-one-out jackknife means in O(n) time without Perl overhead.
+    *NSAMPLES* defaults to 1000. Returns "($lower_cl, $mean, $upper_cl)".
+
+  mean_studentized_confidence_limits(SAMPLE, CONFIDENCE, [NSAMPLES])
+    All-in-C two-sided studentized (bootstrap-t) confidence limits for the
+    arithmetic mean of *SAMPLE* (requiring at least 2 observations).
+    *NSAMPLES* defaults to 1000. Returns "($lower_cl, $mean, $upper_cl)".
+    Offers second-order accuracy for location statistics, though individual
+    small-sample bootstrap replicates with zero sample variance can yield
+    infinite endpoints.
+
   median_percentile_confidence_limits(SAMPLE, CONFIDENCE, [NSAMPLES])
     Calculates two-sided percentile bootstrap confidence limits for the
-    exact median (interpolated at "p = 0.5" for even sample sizes) of
-    *SAMPLE*. *NSAMPLES* defaults to 1000 (use 5000 or more for stable 95%+
-    limits). Returns "($lower_cl, $median, $upper_cl)".
+    exact median of *SAMPLE*. *NSAMPLES* defaults to 1000 (use 5000 or more
+    for stable 95%+ limits). Returns "($lower_cl, $median, $upper_cl)".
 
   median_exact_confidence_limits(SAMPLE, CONFIDENCE)
     Calculates exact distribution-free confidence limits for the median of
@@ -178,21 +202,13 @@ FUNCTIONS
     the order statistics, returning "($lower_cl, $median, $upper_cl)" with
     at least *CONFIDENCE* coverage (assuming continuous i.i.d.
     observations). This requires no Monte Carlo resampling and runs in O(n)
-    time.
+    expected time.
 
   simple_confidence_limits_from_samples(STATISTIC, STATISTIC_SAMPLES, CONFIDENCE)
-    Legacy basic-bootstrap confidence limit calculation retained for
-    backward compatibility. Returns "($lower_cl, $statistic, $upper_cl)".
-
-    Note: For historical compatibility, this function uses one-tailed
-    indexing with "alpha = 1 - CONFIDENCE" in each tail rather than
-    "alpha/2", so "CONFIDENCE = 0.95" corresponds to a 90% two-sided
-    interval and "CONFIDENCE < 0.5" produces inverted limits. New code
-    should use "basic_confidence_limits_from_samples(STATISTIC,
-    STATISTIC_SAMPLES, CONFIDENCE)",
-    "percentile_confidence_limits_from_samples(STATISTIC, STATISTIC_SAMPLES,
-    CONFIDENCE)", or "bca_confidence_limits_from_samples(STATISTIC,
-    STATISTIC_SAMPLES, JACKKNIFE_SAMPLES, CONFIDENCE)".
+    Alias/equivalent to "basic_confidence_limits_from_samples(STATISTIC,
+    STATISTIC_SAMPLES, CONFIDENCE)": calculates two-sided basic (pivotal)
+    bootstrap confidence limits at level *CONFIDENCE* using "alpha/2" and "1
+    - alpha/2" quantiles, returning "($lower_cl, $statistic, $upper_cl)".
 
     For example:
 
@@ -202,51 +218,47 @@ FUNCTIONS
         = simple_confidence_limits_from_samples(mean($sample), $means, 0.95);
 
     If you want to apply this logic to other statistics such as the first or
-    third quartile, you have to manually resample and lose the advantage of
-    doing it in C:
+    third quartile, you can use resample_quantiles():
 
       my $sample = [<numbers>];
-      my $quartiles = [];
-      foreach (1..5000) {
-        push @$quartiles, first_quartile(resample($sample));
-      }
+      my $quartiles = resample_quantiles($sample, 0.25, 5000);
       my ($lower_cl, $firstq, $upper_cl)
         = percentile_confidence_limits_from_samples(
             first_quartile($sample), $quartiles, 0.95
           );
 
-    For medians, however, use "median_exact_confidence_limits(SAMPLE,
-    CONFIDENCE)" or "median_percentile_confidence_limits(SAMPLE, CONFIDENCE,
+    For medians, prefer "median_exact_confidence_limits(SAMPLE, CONFIDENCE)"
+    or "median_percentile_confidence_limits(SAMPLE, CONFIDENCE,
     [NSAMPLES])".
 
   median_simple_confidence_limits(SAMPLE, CONFIDENCE, [NSAMPLES])
-    Legacy basic-bootstrap confidence limits for the median retained for
-    backward compatibility. Returns the lower confidence limit, the median,
-    and the upper confidence limit. *NSAMPLES* defaults to 1000.
-
-    Like "simple_confidence_limits_from_samples", this uses one-tailed
-    "alpha = 1 - CONFIDENCE" indexing in each tail. New code should prefer
-    "median_exact_confidence_limits(SAMPLE, CONFIDENCE)" or
-    "median_percentile_confidence_limits(SAMPLE, CONFIDENCE, [NSAMPLES])".
+    Calculates two-sided basic (pivotal) bootstrap confidence limits for the
+    median of *SAMPLE* at level *CONFIDENCE* (using "alpha/2" and "1 -
+    alpha/2" tails). Returns "($lower_cl, $median, $upper_cl)". *NSAMPLES*
+    defaults to 1000.
 
 OTHER FUNCTIONS
+    All statistical summary functions croak on empty samples or on samples
+    containing "undef" or non-numeric values (while propagating "NaN" and
+    "Inf").
+
   approx_erf($x)
     Calculates the error function of *x* (using the C math library erf()
     where available, with a high-precision fallback otherwise).
 
   approx_erf_inv($x)
-    Calculates the inverse of the error function of *x* for *x* in "(0, 1)"
+    Calculates the inverse of the error function of *x* for *x* in "(-1, 1)"
     to near machine precision.
 
   nsigma_to_alpha($nsigma)
     Calculates the two-sided probability "erfc($nsigma / sqrt(2))" that a
     measurement from a normal distribution is further away from the mean
-    than $nsigma standard deviations.
+    than $nsigma standard deviations, for "$nsigma >= 0".
 
     The two-sided confidence level is "1 - nsigma_to_alpha($nsigma)".
 
   alpha_to_nsigma($alpha)
-    Inverse of nsigma_to_alpha().
+    Inverse of nsigma_to_alpha() for $alpha in "(0, 1]".
 
   mean(ARRAYREF)
     Calculates the arithmetic mean of a sample using compensated summation
@@ -254,18 +266,15 @@ OTHER FUNCTIONS
 
   quantile(ARRAYREF, P)
     Calculates the sample quantile for probability *P* in "[0, 1]" in O(n)
-    expected time using Hyndman-Fan Type 7 linear interpolation (the default
-    in R, NumPy, and Julia). At "P = 0.5", this computes the exact median,
-    averaging the two middle elements when N is even.
+    expected time ("O(n log n)" worst case) using Hyndman-Fan Type 7 linear
+    interpolation (the default in R, NumPy, and Julia). At "P = 0.5", this
+    computes the exact median, averaging the two middle elements when N is
+    even.
 
   median(ARRAYREF)
-    Calculates the median (second quartile) of a sample. Works in linear
-    time thanks to using a selection instead of a sort.
-
-    For historical backward compatibility, the median of an even number of
-    elements is defined as the (0-based) "n/2 - 1"th smallest number rather
-    than the average of the two middle elements. Use "quantile($sample,
-    0.5)" if you want the exact averaged median for even sample sizes.
+    Calculates the median (second quartile) of a sample using
+    "quantile($sample, 0.5)", averaging the two middle elements when N is
+    even. Runs in O(n) expected time ("O(n log n)" worst case).
 
   median_absolute_deviation(ARRAYREF)
     Calculates the median absolute deviation (MAD) in O(n) expected time.
@@ -274,23 +283,17 @@ OTHER FUNCTIONS
     (approximately 1.4826).
 
   first_quartile(ARRAYREF)
-    Calculates the first quartile of the sample (legacy 0-based index
-    int(n/4)). For Type 7 interpolated quartiles, use "quantile($sample,
-    0.25)".
+    Calculates the first quartile of the sample using Hyndman-Fan Type 7
+    interpolation (equivalent to "quantile($sample, 0.25)").
 
   third_quartile(ARRAYREF)
-    Calculates the third quartile of the sample (legacy 0-based index
-    int(3*n/4)). For Type 7 interpolated quartiles, use "quantile($sample,
-    0.75)".
+    Calculates the third quartile of the sample using Hyndman-Fan Type 7
+    interpolation (equivalent to "quantile($sample, 0.75)").
 
   select_kth(ARRAYREF, K)
-    Selects the kth smallest element (1-based) from the sample.
-
-    This is the general function that implements the median/quartile
-    calculation. You get the legacy median with this definition of K:
-
-      my $k = int(@$sample/2) + (@$sample & 1);
-      my $median = select_kth($sample, $k);
+    Selects the kth smallest element (1-based) from the sample in O(n)
+    expected time (hardened with introselect heapsort fallback for "O(n log
+    n)" worst-case time).
 
   sample_standard_deviation([$mean,] ARRAYREF)
     Calculates the sample standard deviation (with Bessel's "N - 1"
@@ -309,11 +312,10 @@ TODO
 SEE ALSO
     Math::Random::MT
 
-    The ~O(n) median implementation is based on C.A.R. Hoare's quickselect
-    algorithm. See
-    <http://en.wikipedia.org/wiki/Selection_algorithm#Partition-based_genera
-    l_selection_algorithm>. Right now, it does not implement the Median of
-    Medians algorithm that would guarantee linearity.
+    The selection implementation uses Hoare's quickselect with an
+    introselect heapsort fallback to guarantee "O(n log n)" worst-case time
+    while keeping O(n) expected runtime. See
+    <http://en.wikipedia.org/wiki/Introselect>.
 
 AUTHOR
     Steffen Mueller, <cpan@steffen-mueller.net>

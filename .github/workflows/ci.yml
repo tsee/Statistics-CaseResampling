@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: [ master ]
+  pull_request:
+    branches: [ master ]
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            perl: '5.36'
+          - os: ubuntu-latest
+            perl: '5.38'
+          - os: ubuntu-latest
+            perl: '5.40'
+            strict_warnings: true
+          - os: macos-latest
+            perl: '5.40'
+          - os: windows-latest
+            perl: '5.38'
+            distribution: strawberry
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Perl
+        uses: shogo82148/actions-setup-perl@v1
+        with:
+          perl-version: ${{ matrix.perl }}
+          distribution: ${{ matrix.distribution || 'default' }}
+
+      - name: Configure and build
+        shell: bash
+        run: |
+          perl Makefile.PL
+          if [ "${{ matrix.strict_warnings }}" = "true" ]; then
+            make CCFLAGS="-Wall -Wextra -Werror -Wno-unused-parameter -O2 -g"
+          else
+            perl -MConfig -e 'system($Config{make}) == 0 or exit 1'
+          fi
+
+      - name: Run tests
+        run: prove -b -v t/
+
+      - name: Check distribution manifest and disttest
+        if: runner.os == 'Linux'
+        run: |
+          make distcheck
+          make disttest
