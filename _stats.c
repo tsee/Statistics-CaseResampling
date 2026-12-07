@@ -692,13 +692,23 @@ cs_mean_bca_confidence_limits(
     boot[i] = cs_mean(dest, n);
   }
 
+  /* Leave-one-out deviations centered around m (shift/scale invariant for a) */
   if (n == 1) {
-    jack[0] = sample[0];
+    jack[0] = 0.0;
   }
   else {
-    double nm1 = (double)(n - 1);
+    int overflow = 0;
     for (i = 0; i < n; ++i) {
-      jack[i] = m + (m / nm1 - sample[i] / nm1);
+      double d = m - sample[i];
+      if (!CS_ISFINITE(d) && CS_ISFINITE(m) && CS_ISFINITE(sample[i])) {
+        overflow = 1;
+        break;
+      }
+      jack[i] = d;
+    }
+    if (overflow) {
+      for (i = 0; i < n; ++i)
+        jack[i] = 0.5 * m - 0.5 * sample[i];
     }
   }
 

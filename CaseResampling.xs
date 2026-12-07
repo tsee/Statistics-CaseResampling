@@ -10,8 +10,29 @@
 #include <math.h>
 #include <stdlib.h>
 
+#ifndef I32_MAX
+#  define I32_MAX 2147483647
+#endif
 
 typedef struct mt * Statistics__CaseResampling__RdGen;
+
+static I32
+cs_av_len_i32(pTHX_ AV* av)
+{
+  IV len = (IV)av_len(av) + 1;
+  if (len <= 0)
+    return 0;
+  if (len > (IV)I32_MAX)
+    croak("Sample size exceeds maximum supported length");
+  return (I32)len;
+}
+
+static void
+cs_av_store_sv(pTHX_ AV* av, I32 idx, SV* elem)
+{
+  if (NULL == av_store(av, idx, elem))
+    SvREFCNT_dec(elem);
+}
 
 void*
 U32ArrayPtr (pTHX_ int n)
@@ -68,7 +89,7 @@ cs_mean_av(pTHX_ AV* sample)
   double c = 0.;
   int has_nonfinite = 0;
 
-  n = av_len(sample)+1;
+  n = cs_av_len_i32(aTHX_ sample);
   if (n <= 0)
     croak("Cannot compute mean of empty sample");
 
@@ -112,8 +133,14 @@ cs_mean_av(pTHX_ AV* sample)
     for (i = 0; i < n; ++i) {
       double d = (double)(i + 1);
       double x;
-      elem = av_fetch(sample, i, 0);
-      cs_sv_to_double(aTHX_ *elem, &x);
+      int ok;
+      if (NULL == (elem = av_fetch(sample, i, 0))) {
+        croak("Could not fetch element from array");
+      }
+      ok = cs_sv_to_double(aTHX_ *elem, &x);
+      if (ok <= 0) {
+        croak(ok == 0 ? "Undefined value in sample" : "Non-numeric value in sample");
+      }
       m = m * ((double)i / d) + x / d;
     }
     return m;
@@ -129,7 +156,7 @@ cs_stddev_av(pTHX_ double mean, AV* sample, int is_sample)
   double ssq = 1.;
   int has_inf = 0;
 
-  n = av_len(sample)+1;
+  n = cs_av_len_i32(aTHX_ sample);
   if (n <= 0)
     return 0.;
   if (CS_ISNAN(mean))
@@ -186,7 +213,7 @@ avToCAry(pTHX_ AV* in, double** out, I32* n)
   SV** elem;
   I32 i;
   *out = NULL;
-  thisN = av_len(in)+1;
+  thisN = cs_av_len_i32(aTHX_ in);
   if (thisN <= 0) {
     *n = 0;
     return;
@@ -214,7 +241,6 @@ avToCAry(pTHX_ AV* in, double** out, I32* n)
 void
 cAryToAV(pTHX_ double* in, AV** out, I32 n)
 {
-  SV* elem;
   I32 i;
   *out = newAV();
   if (n == 0)
@@ -223,9 +249,7 @@ cAryToAV(pTHX_ double* in, AV** out, I32 n)
   av_extend(*out, n-1);
 
   for (i = 0; i < n; ++i) {
-    elem = newSVnv(in[i]);
-    if (NULL == av_store(*out, i, elem))
-      SvREFCNT_dec(elem);
+    cs_av_store_sv(aTHX_ *out, i, newSVnv(in[i]));
   }
 }
 
@@ -317,7 +341,7 @@ resample_medians(sample, runs_sv)
       av_extend(RETVAL, runs-1);
       for (i_run = 0; i_run < runs; ++i_run) {
         do_resample(csample, nelem, rnd, destsample);
-        av_store(RETVAL, i_run, newSVnv(cs_median(destsample, nelem)));
+        cs_av_store_sv(aTHX_ RETVAL, i_run, newSVnv(cs_median(destsample, nelem)));
       }
       Safefree(destsample);
     }
@@ -350,7 +374,7 @@ resample_quantiles(sample, p_sv, runs_sv)
       av_extend(RETVAL, runs-1);
       for (i_run = 0; i_run < runs; ++i_run) {
         do_resample(csample, nelem, rnd, destsample);
-        av_store(RETVAL, i_run, newSVnv(cs_quantile(destsample, nelem, p)));
+        cs_av_store_sv(aTHX_ RETVAL, i_run, newSVnv(cs_quantile(destsample, nelem, p)));
       }
       Safefree(destsample);
     }
@@ -378,7 +402,7 @@ resample_means(sample, runs_sv)
       av_extend(RETVAL, runs-1);
       for (i_run = 0; i_run < runs; ++i_run) {
         do_resample(csample, nelem, rnd, destsample);
-        av_store(RETVAL, i_run, newSVnv(cs_mean(destsample, nelem)));
+        cs_av_store_sv(aTHX_ RETVAL, i_run, newSVnv(cs_mean(destsample, nelem)));
       }
       Safefree(destsample);
     }
@@ -487,7 +511,7 @@ sample_standard_deviation(...)
       if (!SvROK(arg) || SvTYPE(SvRV(arg)) != SVt_PVAV)
         croak("sample_standard_deviation: argument must be an array reference");
       sample = (AV*)SvRV(arg);
-      n = av_len(sample)+1;
+      n = cs_av_len_i32(aTHX_ sample);
       if (n < 2)
         croak("Sample standard deviation requires at least 2 data points");
       mean_val = cs_mean_av(aTHX_ sample);
@@ -501,7 +525,7 @@ sample_standard_deviation(...)
       if (ok <= 0)
         croak(ok == 0 ? "Undefined mean value" : "Non-numeric mean value");
       sample = (AV*)SvRV(arg);
-      n = av_len(sample)+1;
+      n = cs_av_len_i32(aTHX_ sample);
       if (n < 2)
         croak("Sample standard deviation requires at least 2 data points");
     }
@@ -524,7 +548,7 @@ population_standard_deviation(...)
       if (!SvROK(arg) || SvTYPE(SvRV(arg)) != SVt_PVAV)
         croak("population_standard_deviation: argument must be an array reference");
       sample = (AV*)SvRV(arg);
-      n = av_len(sample)+1;
+      n = cs_av_len_i32(aTHX_ sample);
       if (n < 1)
         croak("Population standard deviation requires at least 1 data point");
       mean_val = cs_mean_av(aTHX_ sample);
@@ -538,7 +562,7 @@ population_standard_deviation(...)
       if (ok <= 0)
         croak(ok == 0 ? "Undefined mean value" : "Non-numeric mean value");
       sample = (AV*)SvRV(arg);
-      n = av_len(sample)+1;
+      n = cs_av_len_i32(aTHX_ sample);
       if (n < 1)
         croak("Population standard deviation requires at least 1 data point");
     }
@@ -628,18 +652,24 @@ median_simple_confidence_limits(sample, confidence_sv, ...)
       croak("Cannot compute confidence limits of empty sample");
     }
     median = cs_median(csample, nelem);
-    Newx(medians, runs, double);
-    Newx(destsample, nelem, double);
-    for (i_run = 0; i_run < runs; ++i_run) {
-      do_resample(csample, nelem, rnd, destsample);
-      medians[i_run] = cs_median(destsample, nelem);
+    if (CS_ISNAN(median)) {
+      lower_ci = median;
+      upper_ci = median;
     }
-    Safefree(destsample);
-    q_hi = cs_quantile(medians, runs, 1. - 0.5 * alpha);
-    q_lo = cs_quantile(medians, runs, 0.5 * alpha);
-    lower_ci = 2.*median - q_hi;
-    upper_ci = 2.*median - q_lo;
-    Safefree(medians);
+    else {
+      Newx(medians, runs, double);
+      Newx(destsample, nelem, double);
+      for (i_run = 0; i_run < runs; ++i_run) {
+        do_resample(csample, nelem, rnd, destsample);
+        medians[i_run] = cs_median(destsample, nelem);
+      }
+      Safefree(destsample);
+      q_hi = cs_quantile(medians, runs, 1. - 0.5 * alpha);
+      q_lo = cs_quantile(medians, runs, 0.5 * alpha);
+      lower_ci = 2.*median - q_hi;
+      upper_ci = 2.*median - q_lo;
+      Safefree(medians);
+    }
     Safefree(csample);
     EXTEND(SP, 3);
     mPUSHn(lower_ci);
@@ -788,16 +818,22 @@ median_percentile_confidence_limits(sample, confidence_sv, ...)
       croak("Cannot compute confidence limits of empty sample");
     }
     median = cs_median_exact(csample, nelem);
-    Newx(medians, runs, double);
-    Newx(destsample, nelem, double);
-    for (i_run = 0; i_run < runs; ++i_run) {
-      do_resample(csample, nelem, rnd, destsample);
-      medians[i_run] = cs_median_exact(destsample, nelem);
+    if (CS_ISNAN(median)) {
+      lower_ci = median;
+      upper_ci = median;
     }
-    Safefree(destsample);
-    lower_ci = cs_quantile(medians, runs, 0.5 * alpha);
-    upper_ci = cs_quantile(medians, runs, 1. - 0.5 * alpha);
-    Safefree(medians);
+    else {
+      Newx(medians, runs, double);
+      Newx(destsample, nelem, double);
+      for (i_run = 0; i_run < runs; ++i_run) {
+        do_resample(csample, nelem, rnd, destsample);
+        medians[i_run] = cs_median_exact(destsample, nelem);
+      }
+      Safefree(destsample);
+      lower_ci = cs_quantile(medians, runs, 0.5 * alpha);
+      upper_ci = cs_quantile(medians, runs, 1. - 0.5 * alpha);
+      Safefree(medians);
+    }
     Safefree(csample);
     EXTEND(SP, 3);
     mPUSHn(lower_ci);
@@ -867,16 +903,22 @@ mean_percentile_confidence_limits(sample, confidence_sv, ...)
       croak("Cannot compute confidence limits of empty sample");
     }
     mean_val = cs_mean(csample, nelem);
-    Newx(means, runs, double);
-    Newx(destsample, nelem, double);
-    for (i_run = 0; i_run < runs; ++i_run) {
-      do_resample(csample, nelem, rnd, destsample);
-      means[i_run] = cs_mean(destsample, nelem);
+    if (CS_ISNAN(mean_val)) {
+      lower_ci = mean_val;
+      upper_ci = mean_val;
     }
-    Safefree(destsample);
-    lower_ci = cs_quantile(means, runs, 0.5 * alpha);
-    upper_ci = cs_quantile(means, runs, 1. - 0.5 * alpha);
-    Safefree(means);
+    else {
+      Newx(means, runs, double);
+      Newx(destsample, nelem, double);
+      for (i_run = 0; i_run < runs; ++i_run) {
+        do_resample(csample, nelem, rnd, destsample);
+        means[i_run] = cs_mean(destsample, nelem);
+      }
+      Safefree(destsample);
+      lower_ci = cs_quantile(means, runs, 0.5 * alpha);
+      upper_ci = cs_quantile(means, runs, 1. - 0.5 * alpha);
+      Safefree(means);
+    }
     Safefree(csample);
     EXTEND(SP, 3);
     mPUSHn(lower_ci);

@@ -1,5 +1,16 @@
 Revision history for Perl extension Statistics::CaseResampling.
 
+1.02  (unreleased)
+  - Propagate NaN deterministically in median_simple_confidence_limits(),
+    median_percentile_confidence_limits(), and mean_percentile_confidence_limits()
+    instead of resampling when the sample statistic is NaN.
+  - Eliminate catastrophic cancellation and overflow in mean_bca_confidence_limits()
+    jackknife acceleration on high-offset or extreme-magnitude samples.
+  - Guard av_fetch()/cs_sv_to_double() in the cs_mean_av() overflow fallback,
+    guard av_store() returns in resample_*(), and validate sample lengths fit in I32.
+  - Use O_CLOEXEC when opening /dev/urandom in mt_os_entropy() and prefer
+    <stdint.h> on C99, BSD, Solaris, and MSVC >= 2010 platforms.
+
 1.01  Fri Nov 27 23:54:00 2026
   - Remove duplicate Perl definition of Statistics::CaseResampling::RdGen::CLONE_SKIP
     from CaseResampling.pm (already provided by XS in RdGen.xs.inc), fixing the

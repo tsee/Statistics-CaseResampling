@@ -1,9 +1,13 @@
 #ifndef _S_CS_MATH_MT_H_
 #define _S_CS_MATH_MT_H_
 
-#if defined(_MSC_VER)
+#if defined(_MSC_VER) && _MSC_VER < 1600
 typedef unsigned __int32 uint32_t;
-#elif defined(__linux__) || defined(__GLIBC__) || defined(__WIN32__) || defined(__APPLE__)
+#elif (defined(__STDC_VERSION__) && __STDC_VERSION__ >= 199901L) \
+   || (defined(_MSC_VER) && _MSC_VER >= 1600) \
+   || defined(__linux__) || defined(__GLIBC__) || defined(__WIN32__) \
+   || defined(__APPLE__) || defined(__FreeBSD__) || defined(__OpenBSD__) \
+   || defined(__NetBSD__) || defined(__DragonFly__) || defined(__sun)
 #include <stdint.h>
 #elif defined(__osf__)
 #include <inttypes.h>

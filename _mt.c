@@ -133,7 +133,11 @@ int mt_os_entropy(uint32_t *out, int nwords)
         size_t need = (size_t)nwords * sizeof(uint32_t);
         size_t got = 0;
 
+#ifdef O_CLOEXEC
+        fd = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
+#else
         fd = open("/dev/urandom", O_RDONLY);
+#endif
         if (fd < 0) {
             errno = saved_errno;
             return 0;

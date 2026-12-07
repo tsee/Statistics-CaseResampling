@@ -625,4 +625,63 @@ sub is_close {
   like($@, qr/Non-numeric value in sample/, 'bca_confidence_limits_from_samples rejects invalid jackknife cleanly');
 }
 
+# 14. Deterministic NaN propagation, BCa shift/overflow stability, and overflow-pass guards
+{
+  # Small runs must still deterministically yield (NaN, NaN, NaN)
+  my @nan_big = (1..100, $nan);
+  for my $pair (
+    ['median_simple_confidence_limits', \&median_simple_confidence_limits],
+    ['median_percentile_confidence_limits', \&median_percentile_confidence_limits],
+    ['mean_percentile_confidence_limits', \&mean_percentile_confidence_limits],
+  ) {
+    my ($name, $fn) = @$pair;
+    my $ok = 1;
+    for (1..5) {
+      my ($l, $c, $u) = $fn->(\@nan_big, 0.95, 2);
+      $ok = 0 unless is_nan($l) && is_nan($c) && is_nan($u);
+    }
+    ok($ok, "$name propagates NaN deterministically even with small runs");
+  }
+
+  # BCa jackknife shift invariance on high-offset skewed sample
+  my $skew = [1, 1, 1, 1, 2, 2, 3, 100];
+  my $offset = 1e12;
+  my $skew_shifted = [map { $offset + $_ } @$skew];
+  {
+    local $Statistics::CaseResampling::Rnd = Statistics::CaseResampling::RdGen::setup(31415);
+    my ($l0, $m0, $u0) = mean_bca_confidence_limits($skew, 0.95, 500);
+    $Statistics::CaseResampling::Rnd = Statistics::CaseResampling::RdGen::setup(31415);
+    my ($l1, $m1, $u1) = mean_bca_confidence_limits($skew_shifted, 0.95, 500);
+    is_close($l1 - $offset, $l0, 1e-6, 'mean_bca lower limit shift-invariant at 1e12 offset');
+    is_close($u1 - $offset, $u0, 1e-6, 'mean_bca upper limit shift-invariant at 1e12 offset');
+    is_close($m1 - $offset, $m0, 1e-6, 'mean_bca mean shift-invariant at 1e12 offset');
+  }
+
+  # BCa jackknife subtraction overflow guard on extreme opposite-signed finite values
+  {
+    local $Statistics::CaseResampling::Rnd = Statistics::CaseResampling::RdGen::setup(27182);
+    my ($lx, $mx, $ux) = mean_bca_confidence_limits([-1e308, 1e308, 1e308], 0.90, 50);
+    ok(!is_nan($lx) && !is_nan($mx) && !is_nan($ux),
+       'mean_bca_confidence_limits avoids NaN from jackknife subtraction overflow');
+  }
+
+  # Tied array changing to undef during cs_mean_av overflow second pass croaks cleanly
+  {
+    package CS::Test::FlipTiedArray;
+    sub TIEARRAY { my ($cls) = @_; bless { calls => 0 }, $cls }
+    sub FETCHSIZE { 2 }
+    sub FETCH {
+      my ($self, $idx) = @_;
+      $self->{calls}++;
+      return undef if $self->{calls} > 2;
+      return 1e308;
+    }
+    package main;
+    my @tied;
+    tie @tied, 'CS::Test::FlipTiedArray';
+    eval { mean(\@tied) };
+    like($@, qr/Undefined value in sample/, 'cs_mean_av overflow fallback croaks on undef from tied array');
+  }
+}
+
 done_testing();
