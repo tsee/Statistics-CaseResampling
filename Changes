@@ -10,6 +10,12 @@ Revision history for Perl extension Statistics::CaseResampling.
     guard av_store() returns in resample_*(), and validate sample lengths fit in I32.
   - Use O_CLOEXEC when opening /dev/urandom in mt_os_entropy() and prefer
     <stdint.h> on C99, BSD, Solaris, and MSVC >= 2010 platforms.
+  - Perform median_absolute_deviation() in-place without allocating a second buffer.
+  - Fuse resampling with Neumaier compensated summation in resample_means(),
+    mean_percentile_confidence_limits(), and mean_bca_confidence_limits() to
+    eliminate temporary resample buffer allocations and extra passes.
+  - Add cs_quantile_pair() to compute lower and upper confidence bounds with a
+    single NaN scan and reduced subrange selection across all CI functions.
 
 1.01  Fri Nov 27 23:54:00 2026
   - Remove duplicate Perl definition of Statistics::CaseResampling::RdGen::CLONE_SKIP

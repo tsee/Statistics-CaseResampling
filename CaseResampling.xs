@@ -390,21 +390,20 @@ resample_means(sample, runs_sv)
   PREINIT:
     I32 runs, nelem, i_run;
     double* csample = NULL;
-    double* destsample = NULL;
     struct mt* rnd;
+    int use_scale;
   CODE:
     runs = cs_require_runs(aTHX_ runs_sv);
     rnd = get_rnd(aTHX);
     avToCAry(aTHX_ sample, &csample, &nelem);
     RETVAL = newAV();
     if (nelem != 0) {
-      Newx(destsample, nelem, double);
+      use_scale = cs_mean_needs_scale(csample, nelem);
       av_extend(RETVAL, runs-1);
       for (i_run = 0; i_run < runs; ++i_run) {
-        do_resample(csample, nelem, rnd, destsample);
-        cs_av_store_sv(aTHX_ RETVAL, i_run, newSVnv(cs_mean(destsample, nelem)));
+        cs_av_store_sv(aTHX_ RETVAL, i_run,
+                       newSVnv(cs_resample_mean(csample, nelem, rnd, use_scale)));
       }
-      Safefree(destsample);
     }
     Safefree(csample);
     sv_2mortal((SV*)RETVAL);
@@ -441,17 +440,15 @@ median_absolute_deviation(sample)
     }
     {
       I32 i;
-      double* absdev;
-
-      const double median = cs_median(csample, nelem);
-      /* in principle, I think one could write an algorithm
-       * that doesn't require mallocing the second array by inlining an
-       * O(n) median that visits each element only once? */
-      Newx(absdev, nelem, double);
-      for (i = 0; i < nelem; ++i)
-        absdev[i] = fabs(csample[i] - median);
-      RETVAL = cs_median(absdev, nelem);
-      Safefree(absdev);
+      const double med = cs_median(csample, nelem);
+      if (CS_ISNAN(med)) {
+        RETVAL = med;
+      }
+      else {
+        for (i = 0; i < nelem; ++i)
+          csample[i] = fabs(csample[i] - med);
+        RETVAL = cs_median(csample, nelem);
+      }
     }
     Safefree(csample);
   OUTPUT: RETVAL
@@ -664,8 +661,7 @@ median_simple_confidence_limits(sample, confidence_sv, ...)
         medians[i_run] = cs_median(destsample, nelem);
       }
       Safefree(destsample);
-      q_hi = cs_quantile(medians, runs, 1. - 0.5 * alpha);
-      q_lo = cs_quantile(medians, runs, 0.5 * alpha);
+      cs_quantile_pair(medians, runs, 0.5 * alpha, 1. - 0.5 * alpha, &q_lo, &q_hi);
       lower_ci = 2.*median - q_hi;
       upper_ci = 2.*median - q_lo;
       Safefree(medians);
@@ -704,8 +700,7 @@ simple_confidence_limits_from_samples(statistic_sv, statistics, confidence_sv)
       Safefree(cstatistics);
       croak("Cannot compute confidence limits from empty sample");
     }
-    q_hi = cs_quantile(cstatistics, nelem, 1. - 0.5 * alpha);
-    q_lo = cs_quantile(cstatistics, nelem, 0.5 * alpha);
+    cs_quantile_pair(cstatistics, nelem, 0.5 * alpha, 1. - 0.5 * alpha, &q_lo, &q_hi);
     lower_ci = 2.*statistic - q_hi;
     upper_ci = 2.*statistic - q_lo;
     Safefree(cstatistics);
@@ -739,8 +734,7 @@ percentile_confidence_limits_from_samples(statistic_sv, statistics, confidence_s
       Safefree(cstatistics);
       croak("Cannot compute confidence limits from empty sample");
     }
-    lower_ci = cs_quantile(cstatistics, nelem, 0.5 * alpha);
-    upper_ci = cs_quantile(cstatistics, nelem, 1. - 0.5 * alpha);
+    cs_quantile_pair(cstatistics, nelem, 0.5 * alpha, 1. - 0.5 * alpha, &lower_ci, &upper_ci);
     Safefree(cstatistics);
     EXTEND(SP, 3);
     mPUSHn(lower_ci);
@@ -830,8 +824,7 @@ median_percentile_confidence_limits(sample, confidence_sv, ...)
         medians[i_run] = cs_median_exact(destsample, nelem);
       }
       Safefree(destsample);
-      lower_ci = cs_quantile(medians, runs, 0.5 * alpha);
-      upper_ci = cs_quantile(medians, runs, 1. - 0.5 * alpha);
+      cs_quantile_pair(medians, runs, 0.5 * alpha, 1. - 0.5 * alpha, &lower_ci, &upper_ci);
       Safefree(medians);
     }
     Safefree(csample);
@@ -876,13 +869,14 @@ mean_percentile_confidence_limits(sample, confidence_sv, ...)
     SV* confidence_sv
   PREINIT:
     I32 runs, nelem, i_run;
-    double *csample = NULL, *destsample = NULL, *means = NULL;
+    double *csample = NULL, *means = NULL;
     struct mt* rnd;
     double confidence;
     double mean_val = 0.;
     double lower_ci = 0.;
     double upper_ci = 0.;
     double alpha;
+    int use_scale;
   PPCODE:
     if (items == 2)
       runs = 1000;
@@ -908,15 +902,12 @@ mean_percentile_confidence_limits(sample, confidence_sv, ...)
       upper_ci = mean_val;
     }
     else {
+      use_scale = cs_mean_needs_scale(csample, nelem);
       Newx(means, runs, double);
-      Newx(destsample, nelem, double);
       for (i_run = 0; i_run < runs; ++i_run) {
-        do_resample(csample, nelem, rnd, destsample);
-        means[i_run] = cs_mean(destsample, nelem);
+        means[i_run] = cs_resample_mean(csample, nelem, rnd, use_scale);
       }
-      Safefree(destsample);
-      lower_ci = cs_quantile(means, runs, 0.5 * alpha);
-      upper_ci = cs_quantile(means, runs, 1. - 0.5 * alpha);
+      cs_quantile_pair(means, runs, 0.5 * alpha, 1. - 0.5 * alpha, &lower_ci, &upper_ci);
       Safefree(means);
     }
     Safefree(csample);

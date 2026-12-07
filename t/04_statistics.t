@@ -684,4 +684,42 @@ sub is_close {
   }
 }
 
+# 15. Fused resample_means scaling & cs_quantile_pair small-sample parity
+{
+  my $rm_huge = resample_means([1e308, 1e308], 20);
+  is(scalar(@$rm_huge), 20, 'fused resample_means([1e308, 1e308]) returned 20 means');
+  ok(!grep({ $_ != 1e308 } @$rm_huge), 'fused resample_means([1e308, 1e308]) avoids Inf overflow');
+
+  my $rm_mix = resample_means([-1e308, 1e308], 30);
+  ok(!grep({ is_nan($_) || abs($_) > 1e308 } @$rm_mix), 'fused resample_means([-1e308, 1e308]) stays finite');
+
+  # Check cs_quantile_pair matches independent quantile() calls on small unsorted samples
+  for my $boot (
+    [42],
+    [20, 10],
+    [30, 10, 20],
+    [40, 10, 30, 20],
+    [50, 10, 40, 20, 30],
+    [5, 5, 5, 5],
+  ) {
+    for my $conf (0.10, 0.50, 0.90, 0.95) {
+      my $alpha = 1.0 - $conf;
+      my ($pl, $ps, $pu) = percentile_confidence_limits_from_samples(0, $boot, $conf);
+      is_close($pl, quantile($boot, 0.5 * $alpha), 1e-13,
+               "cs_quantile_pair percentile lower matches quantile n=" . scalar(@$boot) . " conf=$conf");
+      is_close($pu, quantile($boot, 1.0 - 0.5 * $alpha), 1e-13,
+               "cs_quantile_pair percentile upper matches quantile n=" . scalar(@$boot) . " conf=$conf");
+
+      my ($bl, $bs, $bu) = basic_confidence_limits_from_samples(25, $boot, $conf);
+      is_close($bl, 50.0 - quantile($boot, 1.0 - 0.5 * $alpha), 1e-13,
+               "cs_quantile_pair basic lower matches quantile n=" . scalar(@$boot) . " conf=$conf");
+      is_close($bu, 50.0 - quantile($boot, 0.5 * $alpha), 1e-13,
+               "cs_quantile_pair basic upper matches quantile n=" . scalar(@$boot) . " conf=$conf");
+    }
+  }
+
+  my ($pnl, undef, $pnu) = percentile_confidence_limits_from_samples(0, [3, 1, $nan, 2], 0.95);
+  ok(is_nan($pnl) && is_nan($pnu), 'cs_quantile_pair propagates NaN in sample');
+}
+
 done_testing();
