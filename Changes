@@ -1,6 +1,6 @@
 Revision history for Perl extension Statistics::CaseResampling.
 
-1.02  (unreleased)
+1.02  Mon Dec  7 20:44:00 2026
   - Propagate NaN deterministically in median_simple_confidence_limits(),
     median_percentile_confidence_limits(), and mean_percentile_confidence_limits()
     instead of resampling when the sample statistic is NaN.
