@@ -16,6 +16,9 @@ Revision history for Perl extension Statistics::CaseResampling.
     eliminate temporary resample buffer allocations and extra passes.
   - Add cs_quantile_pair() to compute lower and upper confidence bounds with a
     single NaN scan and reduced subrange selection across all CI functions.
+  - Add set_seed() and with_seed() RNG helpers (exportable and included in :all).
+  - Switch the Wikipedia Introselect URL in POD/README from http:// to https://.
+  - Add a threaded Linux Perl 5.40 CI job (multi-thread: true) to .github/workflows/ci.yml.
 
 1.01  Fri Nov 27 23:54:00 2026
   - Remove duplicate Perl definition of Statistics::CaseResampling::RdGen::CLONE_SKIP

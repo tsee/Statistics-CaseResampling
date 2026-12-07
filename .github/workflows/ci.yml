@@ -14,16 +14,25 @@ jobs:
         include:
           - os: ubuntu-latest
             perl: '5.36'
+            multi_thread: false
           - os: ubuntu-latest
             perl: '5.38'
+            multi_thread: false
           - os: ubuntu-latest
             perl: '5.40'
             strict_warnings: true
+            multi_thread: false
+          - os: ubuntu-latest
+            perl: '5.40'
+            strict_warnings: true
+            multi_thread: true
           - os: macos-latest
             perl: '5.40'
+            multi_thread: false
           - os: windows-latest
             perl: '5.38'
             distribution: strawberry
+            multi_thread: true
 
     runs-on: ${{ matrix.os }}
 
@@ -35,6 +44,11 @@ jobs:
         with:
           perl-version: ${{ matrix.perl }}
           distribution: ${{ matrix.distribution || 'default' }}
+          multi-thread: ${{ matrix.multi_thread }}
+
+      - name: Verify ithreads support
+        if: matrix.multi_thread
+        run: perl -MConfig -e 'die "Expected ithreads-enabled Perl" unless $Config{useithreads}'
 
       - name: Configure and build
         env:
