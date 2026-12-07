@@ -720,6 +720,39 @@ sub is_close {
 
   my ($pnl, undef, $pnu) = percentile_confidence_limits_from_samples(0, [3, 1, $nan, 2], 0.95);
   ok(is_nan($pnl) && is_nan($pnu), 'cs_quantile_pair propagates NaN in sample');
+
+  # Stress cs_quantile_pair across adversarial distributions & boundary quantiles
+  {
+    my $m = 200;
+    my @adv_sets = (
+      ['sorted',    [1..$m]],
+      ['reversed',  [reverse 1..$m]],
+      ['equal',     [(42) x $m]],
+      ['organpipe', [1..100, reverse 1..100]],
+      ['sawtooth',  [map { ($_ % 2 == 0) ? $_ / 2 : $m - $_ } (0..$m-1)]],
+    );
+    my $pair_ok = 1;
+    for my $ds (@adv_sets) {
+      my ($label, $arr) = @$ds;
+      for my $conf (0.001, 0.50, 0.95, 0.999) {
+        my $alpha = 1.0 - $conf;
+        my ($l, undef, $u) = percentile_confidence_limits_from_samples(0, $arr, $conf);
+        my $ql = quantile($arr, 0.5 * $alpha);
+        my $qu = quantile($arr, 1.0 - 0.5 * $alpha);
+        if (abs($l - $ql) > 1e-12 || abs($u - $qu) > 1e-12) {
+          diag("cs_quantile_pair mismatch on $label conf=$conf: ($l,$u) vs ($ql,$qu)");
+          $pair_ok = 0;
+        }
+      }
+    }
+    ok($pair_ok, 'cs_quantile_pair matches quantile() on all adversarial patterns & boundary confs');
+
+    # BCa with strongly shifted bootstrap distribution hits nearly-equal upper-tail p_lo, p_hi
+    my ($bl, undef, $bu) = bca_confidence_limits_from_samples(1000, [reverse 1..200], [1..10], 0.95);
+    cmp_ok($bl, '<=', $bu, 'BCa extreme z0 stays ordered through cs_quantile_pair');
+    cmp_ok($bl, '>=', 199.9, 'BCa extreme z0 lower lands in upper tail near 200');
+    cmp_ok($bu, '<=', 200.0, 'BCa extreme z0 upper does not exceed max bootstrap');
+  }
 }
 
 # 16. set_seed() and with_seed() RNG helpers

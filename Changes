@@ -14,8 +14,10 @@ Revision history for Perl extension Statistics::CaseResampling.
   - Fuse resampling with Neumaier compensated summation in resample_means(),
     mean_percentile_confidence_limits(), and mean_bca_confidence_limits() to
     eliminate temporary resample buffer allocations and extra passes.
-  - Add cs_quantile_pair() to compute lower and upper confidence bounds with a
-    single NaN scan and reduced subrange selection across all CI functions.
+  - Add cs_quantile_pair() with shared top-level partitioning to compute lower
+    and upper confidence bounds in a single NaN scan without redundant full-array
+    second passes, and split out mt_twist() so do_resample() and cs_resample_mean()
+    inline the MT fast path with hoisted unscaled/scaled loops.
   - Add set_seed() and with_seed() RNG helpers (exportable and included in :all).
   - Switch the Wikipedia Introselect URL in POD/README from http:// to https://.
   - Add a threaded Linux Perl 5.40 CI job (multi-thread: true) to .github/workflows/ci.yml.

@@ -60,10 +60,43 @@ cs_heapsort(double* arr, U32 n)
   }
 }
 
+static U32
+cs_partition(double* sample, U32 l, U32 ir)
+{
+  U32 mid = (l + ir) >> 1;
+  U32 i, j;
+  double a, tmp;
+
+  SWAP(sample[mid], sample[l + 1]);
+  if (sample[l] > sample[ir]) {
+    SWAP(sample[l], sample[ir]);
+  }
+  if (sample[l + 1] > sample[ir]) {
+    SWAP(sample[l + 1], sample[ir]);
+  }
+  if (sample[l] > sample[l + 1]) {
+    SWAP(sample[l], sample[l + 1]);
+  }
+
+  i = l + 1;
+  j = ir;
+  a = sample[l + 1];
+  while (1) {
+    do i++; while (sample[i] < a);
+    do j--; while (sample[j] > a);
+    if (j < i)
+      break;
+    SWAP(sample[i], sample[j]);
+  }
+  sample[l + 1] = sample[j];
+  sample[j] = a;
+  return j;
+}
+
 static double
 cs_select_nonan(double* sample, I32 n, U32 k) {
-  U32 i, ir, j, l, mid;
-  double a, tmp;
+  U32 ir, j, l;
+  double tmp;
   cs_u64 work = 0;
   cs_u64 limit;
 
@@ -88,33 +121,11 @@ cs_select_nonan(double* sample, I32 n, U32 k) {
         cs_heapsort(sample + l, ir - l + 1);
         return sample[k];
       }
-      mid = (l+ir) >> 1; 
-      SWAP(sample[mid], sample[l+1]);
-      if (sample[l] > sample[ir]) {
-	SWAP(sample[l], sample[ir]);
-      }
-      if (sample[l+1] > sample[ir]) {
-	SWAP(sample[l+1], sample[ir]);
-      }
-      if (sample[l] > sample[l+1]) {
-	SWAP(sample[l], sample[l+1]);
-      }
-      i = l+1; 
-      j = ir;
-      a = sample[l+1]; 
-      while(1) { 
-	do i++; while (sample[i] < a); 
-	do j--; while (sample[j] > a); 
-	if (j < i)
-          break; 
-	SWAP(sample[i], sample[j]);
-      } 
-      sample[l+1] = sample[j]; 
-      sample[j] = a;
+      j = cs_partition(sample, l, ir);
       if (j >= k)
         ir = j-1; 
       if (j <= k)
-        l = i;
+        l = j+1;
     }
   }
 }
@@ -185,11 +196,12 @@ cs_quantile_pair(
   double p_lo, double p_hi,
   double* q_lo_out, double* q_hi_out)
 {
-  U32 i, lo_lo, hi_lo, lo_hi, hi_hi;
+  U32 i, l, ir, split = 0, lo_lo, hi_lo, lo_hi, hi_hi;
   double h_lo, frac_lo, h_hi, frac_hi;
   double v_hi_lo, v_hi_hi = 0.0, v_lo_lo, v_lo_hi;
   double q_lo, q_hi;
-  int have_hi_next = 0;
+  cs_u64 work = 0, limit;
+  int have_hi_next = 0, has_split = 0, sorted = 0;
 
   if (n <= 0) {
     *q_lo_out = 0.0;
@@ -224,25 +236,6 @@ cs_quantile_pair(
     q_hi_out = tmp_ptr;
   }
 
-  h_hi = (double)(n - 1) * p_hi;
-  lo_hi = (U32)floor(h_hi);
-  hi_hi = (U32)ceil(h_hi);
-  if (lo_hi >= (U32)n) lo_hi = (U32)(n - 1);
-  if (hi_hi >= (U32)n) hi_hi = (U32)(n - 1);
-  frac_hi = h_hi - (double)lo_hi;
-
-  v_hi_lo = cs_select_nonan(sample, n, lo_hi);
-  if (lo_hi == hi_hi || frac_hi == 0.0) {
-    q_hi = v_hi_lo;
-  }
-  else {
-    v_hi_hi = cs_min_slice(sample, lo_hi + 1, (U32)n);
-    have_hi_next = 1;
-    q_hi = (v_hi_lo == v_hi_hi)
-      ? v_hi_lo
-      : (1.0 - frac_hi) * v_hi_lo + frac_hi * v_hi_hi;
-  }
-
   h_lo = (double)(n - 1) * p_lo;
   lo_lo = (U32)floor(h_lo);
   hi_lo = (U32)ceil(h_lo);
@@ -250,32 +243,96 @@ cs_quantile_pair(
   if (hi_lo >= (U32)n) hi_lo = (U32)(n - 1);
   frac_lo = h_lo - (double)lo_lo;
 
-  if (lo_lo == lo_hi) {
-    v_lo_lo = v_hi_lo;
-    if (lo_lo == hi_lo || frac_lo == 0.0) {
-      q_lo = v_lo_lo;
+  h_hi = (double)(n - 1) * p_hi;
+  lo_hi = (U32)floor(h_hi);
+  hi_hi = (U32)ceil(h_hi);
+  if (lo_hi >= (U32)n) lo_hi = (U32)(n - 1);
+  if (hi_hi >= (U32)n) hi_hi = (U32)(n - 1);
+  frac_hi = h_hi - (double)lo_hi;
+
+  /* Share top-level partitioning until a pivot separates or meets [lo_lo, lo_hi] */
+  limit = (cs_u64)(U32)n * 6;
+  l = 0;
+  ir = (U32)(n - 1);
+  while (ir > l + 1) {
+    U32 j;
+    work += (cs_u64)(ir - l + 1);
+    if (work > limit) {
+      cs_heapsort(sample + l, ir - l + 1);
+      sorted = 1;
+      break;
+    }
+    j = cs_partition(sample, l, ir);
+    if (lo_hi < j) {
+      ir = j - 1;
+    }
+    else if (lo_lo > j) {
+      l = j + 1;
     }
     else {
-      if (!have_hi_next)
-        v_hi_hi = cs_min_slice(sample, lo_hi + 1, (U32)n);
-      q_lo = (v_lo_lo == v_hi_hi)
-        ? v_lo_lo
-        : (1.0 - frac_lo) * v_lo_lo + frac_lo * v_hi_hi;
+      split = j;
+      has_split = 1;
+      break;
     }
   }
+
+  if (sorted || !has_split) {
+    double tmp;
+    if (!sorted && ir == l + 1 && sample[ir] < sample[l]) {
+      SWAP(sample[l], sample[ir]);
+    }
+    v_lo_lo = sample[lo_lo];
+    q_lo = (lo_lo == hi_lo || frac_lo == 0.0 || v_lo_lo == sample[hi_lo])
+      ? v_lo_lo
+      : (1.0 - frac_lo) * v_lo_lo + frac_lo * sample[hi_lo];
+    v_hi_lo = sample[lo_hi];
+    q_hi = (lo_hi == hi_hi || frac_hi == 0.0 || v_hi_lo == sample[hi_hi])
+      ? v_hi_lo
+      : (1.0 - frac_hi) * v_hi_lo + frac_hi * sample[hi_hi];
+  }
   else {
-    /*
-     * Partition invariant guarantees sample[0..lo_hi-1] contains the
-     * lo_hi smallest elements (all <= v_hi_lo).
-     */
-    v_lo_lo = cs_select_nonan(sample, (I32)lo_hi, lo_lo);
+    v_lo_lo = (lo_lo == split)
+      ? sample[split]
+      : cs_select_nonan(sample + l, (I32)(split - l), lo_lo - l);
+    v_hi_lo = (lo_hi == split)
+      ? sample[split]
+      : cs_select_nonan(sample + split + 1, (I32)(ir - split), lo_hi - (split + 1));
+
+    if (lo_hi == hi_hi || frac_hi == 0.0) {
+      q_hi = v_hi_lo;
+    }
+    else {
+      v_hi_hi = (hi_hi <= ir)
+        ? cs_min_slice(sample, lo_hi + 1, ir + 1)
+        : sample[ir + 1];
+      have_hi_next = 1;
+      q_hi = (v_hi_lo == v_hi_hi)
+        ? v_hi_lo
+        : (1.0 - frac_hi) * v_hi_lo + frac_hi * v_hi_hi;
+    }
+
     if (lo_lo == hi_lo || frac_lo == 0.0) {
       q_lo = v_lo_lo;
     }
     else {
-      v_lo_hi = (hi_lo == lo_hi)
-        ? v_hi_lo
-        : cs_min_slice(sample, lo_lo + 1, lo_hi);
+      if (lo_lo < split) {
+        v_lo_hi = (hi_lo == split)
+          ? sample[split]
+          : cs_min_slice(sample, lo_lo + 1, split);
+      }
+      else if (lo_hi > split) {
+        v_lo_hi = (hi_lo == lo_hi)
+          ? v_hi_lo
+          : cs_min_slice(sample, split + 1, lo_hi);
+      }
+      else {
+        if (!have_hi_next) {
+          v_hi_hi = (hi_lo <= ir)
+            ? cs_min_slice(sample, split + 1, ir + 1)
+            : sample[ir + 1];
+        }
+        v_lo_hi = v_hi_hi;
+      }
       q_lo = (v_lo_lo == v_lo_hi)
         ? v_lo_lo
         : (1.0 - frac_lo) * v_lo_lo + frac_lo * v_lo_hi;
@@ -361,6 +418,41 @@ cs_mean(double* sample, I32 n)
   }
 }
 
+static uint32_t
+cs_mt_next(struct mt *self)
+{
+  uint32_t y;
+  if (self->mti >= N)
+    mt_twist(self);
+  y  = self->mt[self->mti++];
+  y ^= y >> 11;
+  y ^= (y << 7) & 0x9d2c5680UL;
+  y ^= (y << 15) & 0xefc60000UL;
+  y ^= y >> 18;
+  return y;
+}
+
+static uint32_t
+cs_mt_bounded(struct mt *self, uint32_t range)
+{
+  uint32_t x, l;
+  cs_u64 m;
+  if (range <= 1)
+    return 0;
+  x = cs_mt_next(self);
+  m = (cs_u64)x * (cs_u64)range;
+  l = (uint32_t)m;
+  if (l < range) {
+    uint32_t t = (uint32_t)(0u - range) % range;
+    while (l < t) {
+      x = cs_mt_next(self);
+      m = (cs_u64)x * (cs_u64)range;
+      l = (uint32_t)m;
+    }
+  }
+  return (uint32_t)(m >> 32);
+}
+
 void
 do_resample(double* original, I32 n, struct mt* rdgen, double* dest)
 {
@@ -368,7 +460,7 @@ do_resample(double* original, I32 n, struct mt* rdgen, double* dest)
   if (n <= 0)
     return;
   for (i = 0; i < n; ++i) {
-    dest[i] = original[mt_genrand_bounded(rdgen, (uint32_t)n)];
+    dest[i] = original[cs_mt_bounded(rdgen, (uint32_t)n)];
   }
 }
 
@@ -388,8 +480,8 @@ double
 cs_resample_mean(const double* original, I32 n, struct mt* rdgen, int use_scale)
 {
   /* Exact powers of two (2^-32 and 2^32) prevent sum overflow without rounding loss */
-  const double scale = use_scale ? 2.3283064365386962890625e-10 : 1.0;
-  const double inv_scale = use_scale ? 4294967296.0 : 1.0;
+  const double scale = 2.3283064365386962890625e-10;
+  const double inv_scale = 4294967296.0;
   I32 i;
   double sum = 0.;
   double c = 0.;
@@ -397,12 +489,34 @@ cs_resample_mean(const double* original, I32 n, struct mt* rdgen, int use_scale)
   if (n <= 0)
     return 0.;
 
+  if (!use_scale) {
+    for (i = 0; i < n; ++i) {
+      double x = original[cs_mt_bounded(rdgen, (uint32_t)n)];
+      CS_NEUMAIER_VOLATILE double t_store;
+      double t;
+      t_store = sum + x;
+      t = t_store;
+      if (CS_ISFINITE(t)) {
+        if (fabs(sum) >= fabs(x))
+          c += (sum - t) + x;
+        else
+          c += (x - t) + sum;
+      }
+      sum = t;
+    }
+
+    if (CS_ISFINITE(sum)) {
+      double total = sum + c;
+      if (CS_ISFINITE(total))
+        return total / (double)n;
+    }
+    return sum / (double)n;
+  }
+
   for (i = 0; i < n; ++i) {
-    double x = original[mt_genrand_bounded(rdgen, (uint32_t)n)];
+    double x = original[cs_mt_bounded(rdgen, (uint32_t)n)] * scale;
     CS_NEUMAIER_VOLATILE double t_store;
     double t;
-    if (use_scale)
-      x *= scale;
     t_store = sum + x;
     t = t_store;
     if (CS_ISFINITE(t)) {

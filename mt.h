@@ -34,6 +34,7 @@ struct mt *mt_setup(uint32_t seed);
 struct mt *mt_setup_array(uint32_t *array, int n);
 void mt_free(struct mt *self);
 int mt_os_entropy(uint32_t *out, int nwords);
+void mt_twist(struct mt *self);
 uint32_t mt_genrand_int32(struct mt *self);
 uint32_t mt_genrand_bounded(struct mt *self, uint32_t range);
 double mt_genrand(struct mt *self);
